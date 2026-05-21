@@ -4,3 +4,7 @@ node_modules/
 # Keep Prisma's automatic engine builds out of version control
 /generated/prisma
 dist/
+# Stop desktop games from leaking into the repository
+../*.url
+../*.lnk
+../desktop.ini

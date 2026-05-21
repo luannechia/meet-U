@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Stop desktop games from leaking into the repository
+../*.url
+../*.lnk
+../desktop.ini
