@@ -3,9 +3,6 @@ import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import axios from 'axios';
 
-// ⚠️ CRUCIAL FOR MOBILE CONNECTIVITY ⚠️
-// Change "10.0.2.2" to your computer's actual Wi-Fi IP address (e.g., 192.168.1.X)
-// if you are scanning the QR code with your physical phone via Expo Go!
 const BACKEND_URL = 'http://192.168.0.9:5000/api/pins'; 
 
 export default function App() {

@@ -1,0 +1,5 @@
+# Ignore games
+*.url
+*.lnk
+desktop.ini
+node_modules/

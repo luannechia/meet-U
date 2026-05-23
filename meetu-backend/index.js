@@ -8,13 +8,13 @@ const { PrismaClient } = require('@prisma/client');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { Pool } = require('pg');
 
-// 1. Create a raw connection pool using your .env string
+//Creating the raw connection pool using the .env string
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
-// 2. Wrap it inside Prisma's official driver adapter
+//Wrap it inside Prisma's official driver adapter
 const adapter = new PrismaPg(pool);
 
-// 3. Pass the adapter straight into the Prisma Client constructor
+//Pass the adapter straight into the Prisma Client constructor
 const prisma = new PrismaClient({ adapter });
 
 const app = express();
