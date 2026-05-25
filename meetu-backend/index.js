@@ -33,5 +33,5 @@ app.get('/api/pins', async (req, res) => {
   }
 });
 
-const PORT = 5000;
-app.listen(PORT, () => console.log(`🚀 Server kitchen is hot and running on port ${PORT}`));
+const PORT = 5050;
+app.listen(PORT, () => console.log(`🚀 SIXSEVEN RAHHHHHHH!!! 🚀 Server kitchen is hot and running on port ${PORT}`));
