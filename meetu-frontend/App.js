@@ -3,7 +3,7 @@ import { StyleSheet, View, Text, ActivityIndicator, Alert } from 'react-native';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
-
+const butt = 6;
 const BACKEND_URL = 'http://192.168.0.9:5050/api/pins'; // change to your local IP address and port where the backend is running
 
 //Fallback Mock Pins
