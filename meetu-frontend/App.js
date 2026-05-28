@@ -3,33 +3,38 @@ import { StyleSheet, View, Text, ActivityIndicator, Alert } from 'react-native';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
+import LoginScreen from './LoginScreen';
 
-const BACKEND_URL = 'http://192.168.0.9:5050/api/pins'; // change to your local IP address and port where the backend is running
+const BACKEND_URL = 'http://192.168.0.10:5050/api/pins'; //own IP address
 
-//Fallback Mock Pins
+// Fallback Mock Pins
 const MOCK_PINS = [
   { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group" },
   { id: 'mock2', latitude: 1.2945, longitude: 103.7730, title: "COM3 Coding Session" },
 ];
 
 export default function App() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Only fetch GPS and Pins once the user has successfully logged in
+    if (!isLoggedIn) return;
+
     (async () => {
-      //Request GPS Tracking Permissions
+      //GPS Tracking Permissions
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'MeetU needs location access to show nearby events.');
       } else {
-        //Get actual device coordinates
+        //device coords
         let location = await Location.getCurrentPositionAsync({});
         setUserLocation(location.coords);
       }
 
-      //Fetch pins from backend fallback
+      // Fetch pins from backend fallback
       try {
         const response = await axios.get(BACKEND_URL);
         setPins(response.data.length > 0 ? response.data : MOCK_PINS);
@@ -40,8 +45,14 @@ export default function App() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [isLoggedIn]);
 
+  //If the user is not authenticated, show the Login Gatekeeper Screen
+  if (!isLoggedIn) {
+    return <LoginScreen onLoginSuccess={() => setIsLoggedIn(true)} />;
+  }
+
+  //If logged in but still fetching GPS or backend pins, show loading wheel
   if (loading) {
     return (
       <View style={styles.center}>
@@ -51,6 +62,7 @@ export default function App() {
     );
   }
 
+  //Render the primary Map interface once authenticated and loaded
   return (
     <View style={styles.container}>
       <MapView
@@ -64,7 +76,7 @@ export default function App() {
         showsUserLocation={true} 
         followsUserLocation={true}
       >
-        {/*Draw a custom radius visual circle around the user if found */}
+        {/* Draw a custom radius visual circle around the user if found */}
         {userLocation && (
           <Circle
             center={{ latitude: userLocation.latitude, longitude: userLocation.longitude }}
@@ -74,7 +86,7 @@ export default function App() {
           />
         )}
 
-        {/* 6. Dynamic Pins Map Loop */}
+        {/* Dynamic Pins Map Loop */}
         {pins.map(pin => (
           <Marker
             key={pin.id}
