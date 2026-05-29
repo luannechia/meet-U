@@ -16,5 +16,6 @@ model Event {
   title     String
   latitude  Float
   longitude Float
+  userId    String?
   createdAt DateTime @default(now())
 }

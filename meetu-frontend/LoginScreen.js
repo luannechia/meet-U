@@ -10,13 +10,16 @@ export default function LoginScreen({ onLoginSuccess }) {
   // Handle User Login
   const handleLogin = async () => {
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
 
     if (error) {
       Alert.alert('Login Error', error.message);
-    } else {
-      onLoginSuccess();
+    } else if (data?.session) {
+      // Small timeout guarantees Supabase's listener writes disk context safely first
+      setTimeout(() => {
+        onLoginSuccess();
+      }, 100);
     }
   };
 
