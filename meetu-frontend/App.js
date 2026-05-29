@@ -7,7 +7,7 @@ import LoginScreen from './LoginScreen';
 import { supabase } from './supabase'; 
 
 const BACKEND_URL = 'http://192.168.0.10:5050/api/pins'; //own IP address
-
+//testing
 // Fallback Mock Pins
 const MOCK_PINS = [
   { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group" },
