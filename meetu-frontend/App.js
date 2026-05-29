@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, Alert, Modal, TextInput, Button } from 'react-native';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
@@ -19,6 +19,10 @@ export default function App() {
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
+  //cross platform states
+  const [modalVisible, setModalVisible] = useState(false);
+  const [newPinTitle, setNewPinTitle] = useState('');
+  const [selectedCoordinate, setSelectedCoordinate] = useState(null);
 
   useEffect(() => {
     // Only fetch GPS and Pins once the user has successfully logged in
@@ -41,19 +45,25 @@ export default function App() {
         setPins(response.data.length > 0 ? response.data : MOCK_PINS);
       } catch (error) {
         console.log("Backend not active yet. Defaulting to local M1 Mock Pins.");
-        setPins(MOCK_PINS); // Ensures evaluators see working pins
+        setPins(MOCK_PINS);
       } finally {
         setLoading(false);
       }
     })();
   }, [isLoggedIn]);
 
-  //If the user is not authenticated, show the Login Gatekeeper Screen
+  const handleMapLongPress = (coordinate) => {
+    setSelectedCoordinate(coordinate);
+    setNewPinTitle(''); 
+    setModalVisible(true); 
+  };
+
+  //not authenticated -> show the Login Gatekeeper Screen
   if (!isLoggedIn) {
     return <LoginScreen onLoginSuccess={() => setIsLoggedIn(true)} />;
   }
 
-  //If logged in but still fetching GPS or backend pins, show loading wheel
+  //logged in but still fetching GPS or backend pins -> show loading wheel
   if (loading) {
     return (
       <View style={styles.center}>
@@ -76,12 +86,13 @@ export default function App() {
         }}
         showsUserLocation={true} 
         followsUserLocation={true}
+        onLongPress={(e) => handleMapLongPress(e.nativeEvent.coordinate)}
       >
         {/* Draw a custom radius visual circle around the user if found */}
         {userLocation && (
           <Circle
             center={{ latitude: userLocation.latitude, longitude: userLocation.longitude }}
-            radius={200} // 200 meters interaction zone
+            radius={200} 
             strokeColor="rgba(0, 102, 255, 0.4)"
             fillColor="rgba(0, 102, 255, 0.1)"
           />
@@ -98,6 +109,49 @@ export default function App() {
           />
         ))}
       </MapView>
+
+      {/* Cross-Platform Pin Custom Input Modal*/}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>New MeetU Spot</Text>
+            
+            <TextInput
+              style={styles.inputField}
+              placeholder="Enter a title for this meetup pin..."
+              value={newPinTitle}
+              onChangeText={setNewPinTitle}
+              placeholderTextColor="#999"
+            />
+
+            <View style={styles.buttonRow}>
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Button title="Cancel" color="#FF3B30" onPress={() => setModalVisible(false)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title="Drop Pin" color="#007AFF" onPress={() => {
+                  if (!newPinTitle || newPinTitle.trim() === "") {
+                    Alert.alert("Error", "Pin title cannot be empty!");
+                    return;
+                  }
+                  
+                  setModalVisible(false); // Close modal sheet
+                  
+                  Alert.alert(
+                    "Touch Captured!", 
+                    `Title: ${newPinTitle}\nLat: ${selectedCoordinate?.latitude.toFixed(4)}\nLng: ${selectedCoordinate?.longitude.toFixed(4)}`
+                  );
+                }} />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -115,5 +169,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#F5F7FA'
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)'
+  },
+  modalContent: {
+    width: 310,
+    padding: 20,
+    backgroundColor: 'white',
+    borderRadius: 12,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 15,
+    color: '#333'
+  },
+  inputField: {
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#DDD',
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 20,
+    color: '#333'
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    width: '100%',
+    justifyContent: 'space-between'
   }
 });
