@@ -39,3 +39,13 @@ User Stories
    I already know before I venture into meeting new people, so I want to be able to toggle between private and public events.
 
 
+
+
+
+
+
+<img width="574" height="442" alt="Screenshot 2026-05-30 at 7 54 32 PM" src="https://github.com/user-attachments/assets/c388eab1-4bc1-4827-8577-ec58b06957b9" />
+
+
+
+
