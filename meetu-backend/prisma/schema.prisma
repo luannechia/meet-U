@@ -16,5 +16,6 @@ model Event {
   title     String
   latitude  Float
   longitude Float
+  userId    String?  // Supabase user ID of whoever created this pin (optional for legacy pins)
   createdAt DateTime @default(now())
 }

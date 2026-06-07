@@ -7,8 +7,9 @@ import * as Location from 'expo-location';
 import axios from 'axios';
 import LoginScreen from './LoginScreen';
 import LandingScreen from './LandingScreen';
+import { supabase } from './supabase';
 
-const BACKEND_URL = 'http://192.168.0.10:5050/api/pins'; //own IP address
+const BACKEND_URL = 'http://192.168.0.11:5050/api/pins'; //own IP address
 
 // Fallback Mock Pins
 const MOCK_PINS = [
@@ -18,7 +19,8 @@ const MOCK_PINS = [
 
 const Stack = createNativeStackNavigator();
 
-function MapScreen() {
+function MapScreen({ route }) {
+  const currentUserId = route.params?.userId; // received from LandingScreen
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -28,6 +30,7 @@ function MapScreen() {
 
   useEffect(() => {
     (async () => {
+
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'MeetU needs location access to show nearby events.');
@@ -52,6 +55,72 @@ function MapScreen() {
     setSelectedCoordinate(coordinate);
     setNewPinTitle('');
     setModalVisible(true);
+  };
+
+  // Called when user taps "Drop Pin" — saves the pin to the database
+  const handleDropPin = async () => {
+    if (!newPinTitle || newPinTitle.trim() === "") {
+      Alert.alert("Error", "Pin title cannot be empty!");
+      return;
+    }
+
+    setModalVisible(false);
+
+    // Debug: log what we're sending so we can see if anything is null
+    console.log("Dropping pin with:", {
+      title: newPinTitle,
+      latitude: selectedCoordinate?.latitude,
+      longitude: selectedCoordinate?.longitude,
+      userId: currentUserId,
+    });
+
+    try {
+      const response = await axios.post(BACKEND_URL, {
+        title: newPinTitle,
+        latitude: selectedCoordinate.latitude,
+        longitude: selectedCoordinate.longitude,
+        userId: currentUserId,
+      });
+
+      // Add the newly saved pin to the map immediately (no refresh needed)
+      setPins(prev => [...prev, response.data]);
+      Alert.alert("Pin Dropped!", `"${newPinTitle}" has been saved.`);
+    } catch (error) {
+      console.error("Failed to save pin:", error);
+      Alert.alert("Error", "Could not save pin. Is the backend running?");
+    }
+  };
+
+  // Called when user taps a pin marker — if it's their pin, offer to delete it
+  const handleMarkerPress = (pin) => {
+    // Only show delete option for pins the current user created
+    // Mock pins (id starts with 'mock') cannot be deleted
+    if (pin.userId !== currentUserId || pin.id.toString().startsWith('mock')) return;
+
+    Alert.alert(
+      "Your Pin",
+      `"${pin.title}" — do you want to delete this pin?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await axios.delete(`${BACKEND_URL}/${pin.id}`, {
+                data: { userId: currentUserId }, // axios.delete sends body under 'data'
+              });
+              // Remove the pin from the map immediately
+              setPins(prev => prev.filter(p => p.id !== pin.id));
+              Alert.alert("Deleted", "Your pin has been removed.");
+            } catch (error) {
+              console.error("Failed to delete pin:", error);
+              Alert.alert("Error", "Could not delete pin.");
+            }
+          },
+        },
+      ]
+    );
   };
 
   if (loading) {
@@ -90,13 +159,15 @@ function MapScreen() {
             key={pin.id}
             coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
             title={pin.title}
-            description="MeetU Event Location"
-            pinColor={pin.id.startsWith('mock') ? 'orange' : 'red'}
+            // Show a different colour for the current user's own pins
+            description={pin.userId === currentUserId ? "Your pin — tap to delete" : "MeetU Event Location"}
+            pinColor={pin.id.toString().startsWith('mock') ? 'orange' : pin.userId === currentUserId ? 'green' : 'red'}
+            onCalloutPress={() => handleMarkerPress(pin)} // tap the callout bubble to delete
           />
         ))}
       </MapView>
 
-      {/* Cross-Platform Pin Custom Input Modal*/}
+      {/* Drop Pin Modal */}
       <Modal
         animationType="slide"
         transparent={true}
@@ -120,17 +191,7 @@ function MapScreen() {
                 <Button title="Cancel" color="#FF3B30" onPress={() => setModalVisible(false)} />
               </View>
               <View style={{ flex: 1 }}>
-                <Button title="Drop Pin" color="#007AFF" onPress={() => {
-                  if (!newPinTitle || newPinTitle.trim() === "") {
-                    Alert.alert("Error", "Pin title cannot be empty!");
-                    return;
-                  }
-                  setModalVisible(false);
-                  Alert.alert(
-                    "Touch Captured!",
-                    `Title: ${newPinTitle}\nLat: ${selectedCoordinate?.latitude.toFixed(4)}\nLng: ${selectedCoordinate?.longitude.toFixed(4)}`
-                  );
-                }} />
+                <Button title="Drop Pin" color="#007AFF" onPress={handleDropPin} />
               </View>
             </View>
           </View>
@@ -142,7 +203,11 @@ function MapScreen() {
 
 // Wraps LoginScreen to fit the navigator pattern
 function LoginScreenWrapper({ navigation }) {
-  return <LoginScreen onLoginSuccess={() => navigation.replace('Landing')} />;
+  const handleLoginSuccess = (userId) => {
+    // userId comes directly from the login response — guaranteed to be set
+    navigation.replace('Landing', { userId });
+  };
+  return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
 }
 
 export default function App() {

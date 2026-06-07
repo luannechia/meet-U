@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from './supabase';
 
-export default function LandingScreen({ navigation }) {
+export default function LandingScreen({ navigation, route }) {
   const [email, setEmail] = useState('');
+  const userId = route.params?.userId; // passed from LoginScreen after successful login
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -21,7 +22,7 @@ export default function LandingScreen({ navigation }) {
       <Text style={styles.title}>Welcome to MeetU</Text>
       {email ? <Text style={styles.subtitle}>Logged in as {email}</Text> : null}
 
-      <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Map')}>
+      <TouchableOpacity style={styles.primaryButton} onPress={() => navigation.navigate('Map', { userId })}>
         <Text style={styles.primaryButtonText}>Find Events Near Me</Text>
       </TouchableOpacity>
 
