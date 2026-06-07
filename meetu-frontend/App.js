@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, Alert } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, Alert, Modal, TextInput, Button } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MapView, { Marker, Circle } from 'react-native-maps';
@@ -8,7 +8,7 @@ import axios from 'axios';
 import LoginScreen from './LoginScreen';
 import LandingScreen from './LandingScreen';
 
-const BACKEND_URL = 'http://192.168.0.11:5050/api/pins'; // change to your local IP address and port where the backend is running
+const BACKEND_URL = 'http://192.168.0.10:5050/api/pins'; //own IP address
 
 // Fallback Mock Pins
 const MOCK_PINS = [
@@ -22,6 +22,9 @@ function MapScreen() {
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [newPinTitle, setNewPinTitle] = useState('');
+  const [selectedCoordinate, setSelectedCoordinate] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -45,6 +48,12 @@ function MapScreen() {
     })();
   }, []);
 
+  const handleMapLongPress = (coordinate) => {
+    setSelectedCoordinate(coordinate);
+    setNewPinTitle('');
+    setModalVisible(true);
+  };
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -66,6 +75,7 @@ function MapScreen() {
         }}
         showsUserLocation={true}
         followsUserLocation={true}
+        onLongPress={(e) => handleMapLongPress(e.nativeEvent.coordinate)}
       >
         {userLocation && (
           <Circle
@@ -85,6 +95,47 @@ function MapScreen() {
           />
         ))}
       </MapView>
+
+      {/* Cross-Platform Pin Custom Input Modal*/}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>New MeetU Spot</Text>
+
+            <TextInput
+              style={styles.inputField}
+              placeholder="Enter a title for this meetup pin..."
+              value={newPinTitle}
+              onChangeText={setNewPinTitle}
+              placeholderTextColor="#999"
+            />
+
+            <View style={styles.buttonRow}>
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Button title="Cancel" color="#FF3B30" onPress={() => setModalVisible(false)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title="Drop Pin" color="#007AFF" onPress={() => {
+                  if (!newPinTitle || newPinTitle.trim() === "") {
+                    Alert.alert("Error", "Pin title cannot be empty!");
+                    return;
+                  }
+                  setModalVisible(false);
+                  Alert.alert(
+                    "Touch Captured!",
+                    `Title: ${newPinTitle}\nLat: ${selectedCoordinate?.latitude.toFixed(4)}\nLng: ${selectedCoordinate?.longitude.toFixed(4)}`
+                  );
+                }} />
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -120,4 +171,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F5F7FA',
   },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)'
+  },
+  modalContent: {
+    width: 310,
+    padding: 20,
+    backgroundColor: 'white',
+    borderRadius: 12,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 15,
+    color: '#333'
+  },
+  inputField: {
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#DDD',
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 20,
+    color: '#333'
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    width: '100%',
+    justifyContent: 'space-between'
+  }
 });
