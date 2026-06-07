@@ -1,45 +1,41 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, Alert, Modal, TextInput, Button } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
 import LoginScreen from './LoginScreen';
-import { supabase } from './supabase'; 
+import LandingScreen from './LandingScreen';
 
 const BACKEND_URL = 'http://192.168.0.10:5050/api/pins'; //own IP address
-//testing
+
 // Fallback Mock Pins
 const MOCK_PINS = [
   { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group" },
   { id: 'mock2', latitude: 1.2945, longitude: 103.7730, title: "COM3 Coding Session" },
 ];
 
-export default function App() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+const Stack = createNativeStackNavigator();
+
+function MapScreen() {
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
-  //cross platform states
   const [modalVisible, setModalVisible] = useState(false);
   const [newPinTitle, setNewPinTitle] = useState('');
   const [selectedCoordinate, setSelectedCoordinate] = useState(null);
 
   useEffect(() => {
-    // Only fetch GPS and Pins once the user has successfully logged in
-    if (!isLoggedIn) return;
-
     (async () => {
-      //GPS Tracking Permissions
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'MeetU needs location access to show nearby events.');
       } else {
-        //device coords
         let location = await Location.getCurrentPositionAsync({});
         setUserLocation(location.coords);
       }
 
-      // Fetch pins from backend fallback
       try {
         const response = await axios.get(BACKEND_URL);
         setPins(response.data.length > 0 ? response.data : MOCK_PINS);
@@ -50,20 +46,14 @@ export default function App() {
         setLoading(false);
       }
     })();
-  }, [isLoggedIn]);
+  }, []);
 
   const handleMapLongPress = (coordinate) => {
     setSelectedCoordinate(coordinate);
-    setNewPinTitle(''); 
-    setModalVisible(true); 
+    setNewPinTitle('');
+    setModalVisible(true);
   };
 
-  //not authenticated -> show the Login Gatekeeper Screen
-  if (!isLoggedIn) {
-    return <LoginScreen onLoginSuccess={() => setIsLoggedIn(true)} />;
-  }
-
-  //logged in but still fetching GPS or backend pins -> show loading wheel
   if (loading) {
     return (
       <View style={styles.center}>
@@ -73,7 +63,6 @@ export default function App() {
     );
   }
 
-  //Render the primary Map interface once authenticated and loaded
   return (
     <View style={styles.container}>
       <MapView
@@ -84,21 +73,18 @@ export default function App() {
           latitudeDelta: 0.015,
           longitudeDelta: 0.015,
         }}
-        showsUserLocation={true} 
+        showsUserLocation={true}
         followsUserLocation={true}
         onLongPress={(e) => handleMapLongPress(e.nativeEvent.coordinate)}
       >
-        {/* Draw a custom radius visual circle around the user if found */}
         {userLocation && (
           <Circle
             center={{ latitude: userLocation.latitude, longitude: userLocation.longitude }}
-            radius={200} 
+            radius={200}
             strokeColor="rgba(0, 102, 255, 0.4)"
             fillColor="rgba(0, 102, 255, 0.1)"
           />
         )}
-
-        {/* Dynamic Pins Map Loop */}
         {pins.map(pin => (
           <Marker
             key={pin.id}
@@ -120,7 +106,7 @@ export default function App() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>New MeetU Spot</Text>
-            
+
             <TextInput
               style={styles.inputField}
               placeholder="Enter a title for this meetup pin..."
@@ -139,11 +125,9 @@ export default function App() {
                     Alert.alert("Error", "Pin title cannot be empty!");
                     return;
                   }
-                  
-                  setModalVisible(false); // Close modal sheet
-                  
+                  setModalVisible(false);
                   Alert.alert(
-                    "Touch Captured!", 
+                    "Touch Captured!",
                     `Title: ${newPinTitle}\nLat: ${selectedCoordinate?.latitude.toFixed(4)}\nLng: ${selectedCoordinate?.longitude.toFixed(4)}`
                   );
                 }} />
@@ -153,6 +137,23 @@ export default function App() {
         </View>
       </Modal>
     </View>
+  );
+}
+
+// Wraps LoginScreen to fit the navigator pattern
+function LoginScreenWrapper({ navigation }) {
+  return <LoginScreen onLoginSuccess={() => navigation.replace('Landing')} />;
+}
+
+export default function App() {
+  return (
+    <NavigationContainer>
+      <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Login" component={LoginScreenWrapper} />
+        <Stack.Screen name="Landing" component={LandingScreen} />
+        <Stack.Screen name="Map" component={MapScreen} />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
 
@@ -168,7 +169,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F7FA'
+    backgroundColor: '#F5F7FA',
   },
   modalOverlay: {
     flex: 1,
