@@ -1,6 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
+// shows "chats coming soon" once user clicks on chats on the navigation bar
+// to implement once user and matching logic fully working
 export default function ChatsScreen() {
   return (
     <View style={styles.container}>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
+// placeholder screen, will implement more once the matching feature has been implemented and the user logic has been fully implemented
 export default function MatchScreen() {
   return (
     <View style={styles.container}>

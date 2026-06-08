@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
+// placeholder, implement this once user logic fully set up
 export default function ProfileScreen() {
   return (
     <View style={styles.container}>
