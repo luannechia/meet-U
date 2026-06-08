@@ -7,6 +7,7 @@ import * as Location from 'expo-location';
 import axios from 'axios';
 import LoginScreen from './LoginScreen';
 import LandingScreen from './LandingScreen';
+import ProfileSetupScreen from './ProfileSetupScreen';
 import { supabase } from './supabase';
 
 const BACKEND_URL = 'http://192.168.0.11:5050/api/pins'; //own IP address
@@ -203,9 +204,21 @@ function MapScreen({ route }) {
 
 // Wraps LoginScreen to fit the navigator pattern
 function LoginScreenWrapper({ navigation }) {
-  const handleLoginSuccess = (userId) => {
-    // userId comes directly from the login response — guaranteed to be set
-    navigation.replace('Landing', { userId });
+  const handleLoginSuccess = async (userId) => {
+    // After login, check if this user has already set up their profile
+    try {
+      await axios.get(`${BACKEND_URL.replace('/api/pins', '')}/api/profile/${userId}`);
+      // Profile exists — go straight to Landing
+      navigation.replace('Landing', { userId });
+    } catch (error) {
+      if (error.response?.status === 404) {
+        // No profile yet — send them to profile setup first
+        navigation.replace('ProfileSetup', { userId });
+      } else {
+        // Some other error — still let them in to avoid blocking login
+        navigation.replace('Landing', { userId });
+      }
+    }
   };
   return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
 }
@@ -215,6 +228,7 @@ export default function App() {
     <NavigationContainer>
       <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Login" component={LoginScreenWrapper} />
+        <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
         <Stack.Screen name="Landing" component={LandingScreen} />
         <Stack.Screen name="Map" component={MapScreen} />
       </Stack.Navigator>

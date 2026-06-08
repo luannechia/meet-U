@@ -19,3 +19,25 @@ model Event {
   userId    String?  // Supabase user ID of whoever created this pin (optional for legacy pins)
   createdAt DateTime @default(now())
 }
+
+model Profile {
+  userId       String   @id          // Supabase auth user ID — unique per user
+  username     String
+  bio          String?               // optional short description
+  age          Int
+  faculty      String                // e.g. "Computing"
+  degree       String                // e.g. "Computer Science"
+  year         Int                   // 1, 2, 3 or 4
+  hobbies      String[]              // e.g. ["Gaming", "Music"]
+  interests    String[]              // e.g. ["AI", "Startups"]
+
+  // Preferences — used for the matching algorithm
+  prefAgeMin   Int                   // minimum preferred age
+  prefAgeMax   Int                   // maximum preferred age
+  prefFaculty  String[]              // preferred faculties e.g. ["Computing", "Business"]
+  prefYear     Int[]                 // preferred years e.g. [1, 2]
+  prefHobbies  String[]              // preferred hobbies
+  prefInterests String[]             // preferred interests
+
+  createdAt    DateTime @default(now())
+}
