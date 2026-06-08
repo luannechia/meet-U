@@ -7,7 +7,7 @@ export default function LoginScreen({ onLoginSuccess }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Handle User Login
+  // handle user Login
   const handleLogin = async () => {
     setLoading(true);
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -16,7 +16,7 @@ export default function LoginScreen({ onLoginSuccess }) {
     if (error) {
       Alert.alert('Login Error', error.message);
     } else {
-      // Pass the userId directly from the login response — most reliable source
+      // passes the userId directly from the login response — most reliable source
       onLoginSuccess(data.user.id);
     }
   };

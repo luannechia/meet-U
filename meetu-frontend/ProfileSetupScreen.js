@@ -140,8 +140,8 @@ export default function ProfileSetupScreen({ navigation, route }) {
         prefHobbies,
         prefInterests,
       });
-      // Profile saved — go to Landing
-      navigation.replace('Landing', { userId });
+      // Profile saved — go to main app with tab bar
+      navigation.replace('MainTabs', { userId });
     } catch (error) {
       console.error("Failed to save profile:", error);
       Alert.alert('Error', 'Could not save profile. Is the backend running?');

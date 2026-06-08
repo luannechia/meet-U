@@ -2,12 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, Alert, Modal, TextInput, Button } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
 import LoginScreen from './LoginScreen';
-import LandingScreen from './LandingScreen';
 import ProfileSetupScreen from './ProfileSetupScreen';
+import ProfileScreen from './ProfileScreen';
+import MatchScreen from './MatchScreen';
+import ChatsScreen from './ChatsScreen';
 import { supabase } from './supabase';
 
 const BACKEND_URL = 'http://192.168.0.11:5050/api/pins'; //own IP address
@@ -19,9 +22,10 @@ const MOCK_PINS = [
 ];
 
 const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
 
-function MapScreen({ route }) {
-  const currentUserId = route.params?.userId; // received from LandingScreen
+function MapScreen({ userId }) {
+  const currentUserId = userId; // passed from MainTabs
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -202,21 +206,65 @@ function MapScreen({ route }) {
   );
 }
 
+// Bottom tab navigator — shown after login
+// Wraps MapScreen + placeholder screens into a persistent tab bar
+function MainTabs({ route }) {
+  const userId = route.params?.userId;
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: '#0066FF',
+        tabBarInactiveTintColor: '#999',
+        tabBarStyle: {
+          backgroundColor: '#fff',
+          borderTopColor: '#EEE',
+          height: 60,
+          paddingBottom: 8,
+        },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+      }}
+    >
+      <Tab.Screen
+        name="Map"
+        options={{ tabBarLabel: 'Map' }}
+      >
+        {() => <MapScreen userId={userId} />}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{ tabBarLabel: 'Profile' }}
+      />
+      <Tab.Screen
+        name="Match"
+        component={MatchScreen}
+        options={{ tabBarLabel: 'Match' }}
+      />
+      <Tab.Screen
+        name="Chats"
+        component={ChatsScreen}
+        options={{ tabBarLabel: 'Chats' }}
+      />
+    </Tab.Navigator>
+  );
+}
+
 // Wraps LoginScreen to fit the navigator pattern
 function LoginScreenWrapper({ navigation }) {
   const handleLoginSuccess = async (userId) => {
     // After login, check if this user has already set up their profile
     try {
       await axios.get(`${BACKEND_URL.replace('/api/pins', '')}/api/profile/${userId}`);
-      // Profile exists — go straight to Landing
-      navigation.replace('Landing', { userId });
+      // Profile exists — go to main app with tab bar
+      navigation.replace('MainTabs', { userId });
     } catch (error) {
       if (error.response?.status === 404) {
         // No profile yet — send them to profile setup first
         navigation.replace('ProfileSetup', { userId });
       } else {
         // Some other error — still let them in to avoid blocking login
-        navigation.replace('Landing', { userId });
+        navigation.replace('MainTabs', { userId });
       }
     }
   };
@@ -229,8 +277,7 @@ export default function App() {
       <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Login" component={LoginScreenWrapper} />
         <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
-        <Stack.Screen name="Landing" component={LandingScreen} />
-        <Stack.Screen name="Map" component={MapScreen} />
+        <Stack.Screen name="MainTabs" component={MainTabs} />
       </Stack.Navigator>
     </NavigationContainer>
   );
