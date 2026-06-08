@@ -85,5 +85,93 @@ app.delete('/api/pins/:id', async (req, res) => {
   }
 });
 
+// GET /api/profile/:userId — check if a profile exists for this user
+// Used after login to decide: go to Landing (has profile) or ProfileSetup (no profile)
+app.get('/api/profile/:userId', async (req, res) => {
+  const { userId } = req.params;
+  try {
+    const profile = await prisma.profile.findUnique({ where: { userId } });
+    if (!profile) {
+      return res.status(404).json({ error: "Profile not found" });
+    }
+    res.json(profile);
+  } catch (error) {
+    console.error("Failed to fetch profile:", error);
+    res.status(500).json({ error: "Failed to fetch profile" });
+  }
+});
+
+// POST /api/profile — create a new profile after first login
+// Expects all profile fields in the request body
+app.post('/api/profile', async (req, res) => {
+  const {
+    userId, username, bio, age, faculty, degree, year,
+    hobbies, interests,
+    prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests
+  } = req.body;
+
+  // Validate required fields
+  if (!userId || !username || !age || !faculty || !degree || !year) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  try {
+    const profile = await prisma.profile.create({
+      data: {
+        userId, username, bio,
+        age: parseInt(age),
+        faculty, degree,
+        year: parseInt(year),
+        hobbies: hobbies || [],
+        interests: interests || [],
+        prefAgeMin: parseInt(prefAgeMin) || 18,
+        prefAgeMax: parseInt(prefAgeMax) || 30,
+        prefFaculty: prefFaculty || [],
+        prefYear: prefYear || [],
+        prefHobbies: prefHobbies || [],
+        prefInterests: prefInterests || [],
+      },
+    });
+    res.status(201).json(profile);
+  } catch (error) {
+    console.error("Failed to create profile:", error);
+    res.status(500).json({ error: "Failed to create profile" });
+  }
+});
+
+// PUT /api/profile/:userId — update an existing profile
+app.put('/api/profile/:userId', async (req, res) => {
+  const { userId } = req.params;
+  const {
+    username, bio, age, faculty, degree, year,
+    hobbies, interests,
+    prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests
+  } = req.body;
+
+  try {
+    const profile = await prisma.profile.update({
+      where: { userId },
+      data: {
+        username, bio,
+        age: parseInt(age),
+        faculty, degree,
+        year: parseInt(year),
+        hobbies: hobbies || [],
+        interests: interests || [],
+        prefAgeMin: parseInt(prefAgeMin) || 18,
+        prefAgeMax: parseInt(prefAgeMax) || 30,
+        prefFaculty: prefFaculty || [],
+        prefYear: prefYear || [],
+        prefHobbies: prefHobbies || [],
+        prefInterests: prefInterests || [],
+      },
+    });
+    res.json(profile);
+  } catch (error) {
+    console.error("Failed to update profile:", error);
+    res.status(500).json({ error: "Failed to update profile" });
+  }
+});
+
 const PORT = 5050;
 app.listen(PORT, () => console.log(`🚀 SIXSEVEN RAHHHHHHH!!! 🚀 Server kitchen is hot and running on port ${PORT}`));
