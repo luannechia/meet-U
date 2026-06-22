@@ -233,9 +233,10 @@ function MainTabs({ route }) {
       </Tab.Screen>
       <Tab.Screen
         name="Profile"
-        component={ProfileScreen}
         options={{ tabBarLabel: 'Profile' }}
-      />
+      >
+        {() => <ProfileScreen userId={userId} />}
+      </Tab.Screen>
       <Tab.Screen
         name="Match"
         component={MatchScreen}

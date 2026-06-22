@@ -9,6 +9,15 @@ export default function LoginScreen({ onLoginSuccess }) {
 
   // handle user Login
   const handleLogin = async () => {
+    if (!email.trim()) {
+      Alert.alert('Login Error', 'Please enter your email.');
+      return;
+    }
+    if (!password.trim()) {
+      Alert.alert('Login Error', 'Please enter a password.');
+      return;
+    }
+
     setLoading(true);
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
@@ -23,6 +32,20 @@ export default function LoginScreen({ onLoginSuccess }) {
 
   // Handle User Sign Up
   const handleSignUp = async () => {
+    // Validate fields before calling Supabase
+    if (!email.trim()) {
+      Alert.alert('Sign Up Error', 'Please enter your email.');
+      return;
+    }
+    if (!password.trim()) {
+      Alert.alert('Sign Up Error', 'Please enter a password.');
+      return;
+    }
+    if (password.length < 6) {
+      Alert.alert('Sign Up Error', 'Password must be at least 6 characters.');
+      return;
+    }
+
     setLoading(true);
     const { error } = await supabase.auth.signUp({ email, password });
     setLoading(false);

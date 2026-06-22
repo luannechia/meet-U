@@ -70,27 +70,30 @@ function ChipSelector({ options, selected, onToggle, max }) {
 // ── Main Screen ──────────────────────────────────────────────────────────────
 export default function ProfileSetupScreen({ navigation, route }) {
   const userId = route.params?.userId;
-  const [step, setStep] = useState(1); // tracks which step we're on (1, 2, or 3)
+  const existingProfile = route.params?.existingProfile; // passed when editing
+  const isEditing = !!existingProfile; // true = editing, false = first time setup
 
-  // Step 1 — basic info
-  const [username, setUsername] = useState('');
-  const [bio, setBio] = useState('');
-  const [age, setAge] = useState('');
-  const [faculty, setFaculty] = useState('');
-  const [degree, setDegree] = useState('');
-  const [year, setYear] = useState('');
+  const [step, setStep] = useState(1);
 
-  // Step 2 — hobbies and interests
-  const [hobbies, setHobbies] = useState([]);
-  const [interests, setInterests] = useState([]);
+  // Step 1 — pre-fill with existing data if editing
+  const [username, setUsername] = useState(existingProfile?.username || '');
+  const [bio, setBio] = useState(existingProfile?.bio || '');
+  const [age, setAge] = useState(existingProfile?.age?.toString() || '');
+  const [faculty, setFaculty] = useState(existingProfile?.faculty || '');
+  const [degree, setDegree] = useState(existingProfile?.degree || '');
+  const [year, setYear] = useState(existingProfile?.year || '');
 
-  // Step 3 — preferences
-  const [prefAgeMin, setPrefAgeMin] = useState('18');
-  const [prefAgeMax, setPrefAgeMax] = useState('30');
-  const [prefFaculty, setPrefFaculty] = useState([]);
-  const [prefYear, setPrefYear] = useState([]);
-  const [prefHobbies, setPrefHobbies] = useState([]);
-  const [prefInterests, setPrefInterests] = useState([]);
+  // Step 2
+  const [hobbies, setHobbies] = useState(existingProfile?.hobbies || []);
+  const [interests, setInterests] = useState(existingProfile?.interests || []);
+
+  // Step 3
+  const [prefAgeMin, setPrefAgeMin] = useState(existingProfile?.prefAgeMin?.toString() || '18');
+  const [prefAgeMax, setPrefAgeMax] = useState(existingProfile?.prefAgeMax?.toString() || '30');
+  const [prefFaculty, setPrefFaculty] = useState(existingProfile?.prefFaculty || []);
+  const [prefYear, setPrefYear] = useState(existingProfile?.prefYear || []);
+  const [prefHobbies, setPrefHobbies] = useState(existingProfile?.prefHobbies || []);
+  const [prefInterests, setPrefInterests] = useState(existingProfile?.prefInterests || []);
 
   const [loading, setLoading] = useState(false);
 
@@ -119,28 +122,36 @@ export default function ProfileSetupScreen({ navigation, route }) {
     setStep(3);
   };
 
-  // Final submit — save everything to the database
+  // Final submit — POST for new profile, PUT for editing existing
   const handleSubmit = async () => {
     setLoading(true);
+    const payload = {
+      userId,
+      username: username.trim(),
+      bio: bio.trim(),
+      age: parseInt(age),
+      faculty,
+      degree,
+      year: parseInt(year),
+      hobbies,
+      interests,
+      prefAgeMin: parseInt(prefAgeMin),
+      prefAgeMax: parseInt(prefAgeMax),
+      prefFaculty,
+      prefYear: prefYear.map(Number),
+      prefHobbies,
+      prefInterests,
+    };
+
     try {
-      await axios.post(`${BACKEND_URL}/api/profile`, {
-        userId,
-        username: username.trim(),
-        bio: bio.trim(),
-        age: parseInt(age),
-        faculty,
-        degree,
-        year: parseInt(year),
-        hobbies,
-        interests,
-        prefAgeMin: parseInt(prefAgeMin),
-        prefAgeMax: parseInt(prefAgeMax),
-        prefFaculty,
-        prefYear: prefYear.map(Number),
-        prefHobbies,
-        prefInterests,
-      });
-      // Profile saved — go to main app with tab bar
+      if (isEditing) {
+        // Update existing profile
+        await axios.put(`${BACKEND_URL}/api/profile/${userId}`, payload);
+      } else {
+        // Create new profile
+        await axios.post(`${BACKEND_URL}/api/profile`, payload);
+      }
+      // Go back to main tabs — ProfileScreen will refresh via useFocusEffect
       navigation.replace('MainTabs', { userId });
     } catch (error) {
       console.error("Failed to save profile:", error);
@@ -156,7 +167,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.stepLabel}>Step 1 of 3</Text>
-          <Text style={styles.title}>Tell us about yourself</Text>
+          <Text style={styles.title}>{isEditing ? 'Edit your profile' : 'Tell us about yourself'}</Text>
 
           <Text style={styles.label}>Username</Text>
           <TextInput style={styles.input} placeholder="e.g. lu_anne" value={username} onChangeText={setUsername} autoCapitalize="none" />
