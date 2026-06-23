@@ -11,9 +11,11 @@ import ProfileSetupScreen from './ProfileSetupScreen';
 import ProfileScreen from './ProfileScreen';
 import MatchScreen from './MatchScreen';
 import ChatsScreen from './ChatsScreen';
+import ChatRoomScreen from './ChatRoomScreen';
+import { startChat } from './startChat';
 import { supabase } from './supabase';
 
-const BACKEND_URL = 'http://192.168.0.11:5050/api/pins'; //own IP address
+const BACKEND_URL = 'http://192.168.0.6:5050/api/pins'; //own IP address
 
 // Fallback Mock Pins
 const MOCK_PINS = [
@@ -24,7 +26,7 @@ const MOCK_PINS = [
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function MapScreen({ userId }) {
+function MapScreen({ userId, navigation }) {
   const currentUserId = userId; // passed from MainTabs
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
@@ -98,35 +100,51 @@ function MapScreen({ userId }) {
 
   // Called when user taps a pin marker — if it's their pin, offer to delete it
   const handleMarkerPress = (pin) => {
-    // Only show delete option for pins the current user created
-    // Mock pins (id starts with 'mock') cannot be deleted
-    if (pin.userId !== currentUserId || pin.id.toString().startsWith('mock')) return;
+  // Mock pins can't be interacted with
+  if (pin.id.toString().startsWith('mock')) return;
 
-    Alert.alert(
-      "Your Pin",
-      `"${pin.title}" — do you want to delete this pin?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await axios.delete(`${BACKEND_URL}/${pin.id}`, {
-                data: { userId: currentUserId }, // axios.delete sends body under 'data'
-              });
-              // Remove the pin from the map immediately
-              setPins(prev => prev.filter(p => p.id !== pin.id));
-              Alert.alert("Deleted", "Your pin has been removed.");
-            } catch (error) {
-              console.error("Failed to delete pin:", error);
-              Alert.alert("Error", "Could not delete pin.");
-            }
-          },
+  //offer to chat
+  if (pin.userId !== currentUserId) {
+    Alert.alert(pin.title, 'Want to chat with the person who dropped this pin?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Chat',
+        onPress: () => startChat({
+          currentUserId,
+          otherUserId: pin.userId,
+          pinId: pin.id.toString(),
+          otherUserName: 'Pin Owner',
+          navigation,
+        }),
+      },
+    ]);
+    return;
+  }
+
+  Alert.alert(
+    "Your Pin",
+    `"${pin.title}" — do you want to delete this pin?`,
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await axios.delete(`${BACKEND_URL}/${pin.id}`, {
+              data: { userId: currentUserId },
+            });
+            setPins(prev => prev.filter(p => p.id !== pin.id));
+            Alert.alert("Deleted", "Your pin has been removed.");
+          } catch (error) {
+            console.error("Failed to delete pin:", error);
+            Alert.alert("Error", "Could not delete pin.");
+          }
         },
-      ]
-    );
-  };
+      },
+    ]
+  );
+};
 
   if (loading) {
     return (
@@ -229,7 +247,7 @@ function MainTabs({ route }) {
         name="Map"
         options={{ tabBarLabel: 'Map' }}
       >
-        {() => <MapScreen userId={userId} />}
+        {(props) => <MapScreen {...props} userId={userId} />}
       </Tab.Screen>
       <Tab.Screen
         name="Profile"
@@ -242,11 +260,11 @@ function MainTabs({ route }) {
         component={MatchScreen}
         options={{ tabBarLabel: 'Match' }}
       />
-      <Tab.Screen
-        name="Chats"
-        component={ChatsScreen}
-        options={{ tabBarLabel: 'Chats' }}
-      />
+      <Tab.Screen 
+        name="Chats" 
+        options={{ tabBarLabel: 'Chats' }}>
+        {(props) => <ChatsScreen {...props} userId={userId} />}
+      </Tab.Screen>
     </Tab.Navigator>
   );
 }
@@ -279,6 +297,11 @@ export default function App() {
         <Stack.Screen name="Login" component={LoginScreenWrapper} />
         <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
         <Stack.Screen name="MainTabs" component={MainTabs} />
+        <Stack.Screen
+          name="ChatRoom"
+          component={ChatRoomScreen}
+          options={({ route }) => ({ title: route.params.otherUserName, headerShown: true })}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );
