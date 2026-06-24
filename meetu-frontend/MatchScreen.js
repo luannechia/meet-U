@@ -6,8 +6,8 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
 import { startChat } from './startChat';
+import { BACKEND_URL } from './config';
 
-const BACKEND_URL = 'http://192.168.0.5:5050';
 
 // Colour for the compatibility arc — green at 80+, blue at 50+, grey below
 const compatColour = (pct) => {
