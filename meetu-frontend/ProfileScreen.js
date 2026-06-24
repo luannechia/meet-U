@@ -6,8 +6,7 @@ import {
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
 import { supabase } from './supabase';
-
-const BACKEND_URL = 'http://192.168.0.5:5050';
+import { BACKEND_URL } from './config';
 
 // placeholder for profile photo until we implement image upload
 function PhotoPlaceholder({ username }) {

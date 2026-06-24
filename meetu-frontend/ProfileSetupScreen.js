@@ -4,8 +4,7 @@ import {
   ScrollView, Alert, SafeAreaView
 } from 'react-native';
 import axios from 'axios';
-
-const BACKEND_URL = 'http://192.168.0.5:5050';
+import { BACKEND_URL } from './config';
 
 // ── NUS Data ────────────────────────────────────────────────────────────────
 const FACULTIES = [

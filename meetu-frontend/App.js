@@ -12,10 +12,11 @@ import ProfileScreen from './ProfileScreen';
 import MatchScreen from './MatchScreen';
 import ChatsScreen from './ChatsScreen';
 import ChatRoomScreen from './ChatRoomScreen';
+import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
 import { supabase } from './supabase';
 
-const BACKEND_URL = 'http://192.168.0.5:5050/api/pins'; //own IP address
+const BACKEND_URL = `${BASE_URL}/api/pins`;
 
 // Fallback Mock Pins
 const MOCK_PINS = [
