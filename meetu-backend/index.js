@@ -172,6 +172,69 @@ app.put('/api/profile/:userId', async (req, res) => {
     res.status(500).json({ error: "Failed to update profile" });
   }
 });
+//ranked matches
+app.get('/api/match/:userId', async (req, res) => {
+  const { userId } = req.params;
+
+  try {
+    const me = await prisma.profile.findUnique({ where: { userId } });
+    if (!me) return res.status(404).json({ error: 'Profile not found' });
+
+    const others = await prisma.profile.findMany({
+      where: { userId: { not: userId } },
+    });
+
+    const score = (me, other) => {
+      let points = 0;
+
+      const sharedHobbies = me.hobbies.filter(h => other.hobbies.includes(h));
+      points += sharedHobbies.length * 2;
+      const mutualHobbyPref = sharedHobbies.filter(h => me.prefHobbies.includes(h) && other.prefHobbies.includes(h));
+      points += mutualHobbyPref.length;
+
+      const sharedInterests = me.interests.filter(i => other.interests.includes(i));
+      points += sharedInterests.length * 2;
+      const mutualInterestPref = sharedInterests.filter(i => me.prefInterests.includes(i) && other.prefInterests.includes(i));
+      points += mutualInterestPref.length;
+
+      if (me.prefFaculty.length === 0 || me.prefFaculty.includes(other.faculty)) points += 3;
+      if (other.prefFaculty.length === 0 || other.prefFaculty.includes(me.faculty)) points += 3;
+
+      if (me.prefYear.length === 0 || me.prefYear.includes(other.year)) points += 2;
+      if (other.prefYear.length === 0 || other.prefYear.includes(me.year)) points += 2;
+
+      if (other.age >= me.prefAgeMin && other.age <= me.prefAgeMax) points += 2;
+      if (me.age >= other.prefAgeMin && me.age <= other.prefAgeMax) points += 2;
+
+      return { points, sharedHobbies, sharedInterests };
+    };
+
+    const matches = others
+      .map(other => {
+        const { points, sharedHobbies, sharedInterests } = score(me, other);
+        const compatibility = Math.min(Math.round((points / 30) * 100), 100);
+        return {
+          userId: other.userId,
+          username: other.username,
+          bio: other.bio,
+          faculty: other.faculty,
+          degree: other.degree,
+          year: other.year,
+          age: other.age,
+          compatibility,
+          sharedHobbies,
+          sharedInterests,
+        };
+      })
+      .filter(m => m.compatibility > 0)
+      .sort((a, b) => b.compatibility - a.compatibility);
+
+    res.json(matches);
+  } catch (err) {
+    console.error('Match error:', err);
+    res.status(500).json({ error: 'Failed to compute matches' });
+  }
+});
 
 const PORT = 5050;
 app.listen(PORT, () => console.log(`🚀 SIXSEVEN RAHHHHHHH!!! 🚀 Server kitchen is hot and running on port ${PORT}`));

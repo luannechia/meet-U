@@ -15,7 +15,7 @@ import ChatRoomScreen from './ChatRoomScreen';
 import { startChat } from './startChat';
 import { supabase } from './supabase';
 
-const BACKEND_URL = 'http://192.168.0.6:5050/api/pins'; //own IP address
+const BACKEND_URL = 'http://192.168.0.5:5050/api/pins'; //own IP address
 
 // Fallback Mock Pins
 const MOCK_PINS = [
@@ -255,11 +255,11 @@ function MainTabs({ route }) {
       >
         {() => <ProfileScreen userId={userId} />}
       </Tab.Screen>
-      <Tab.Screen
-        name="Match"
-        component={MatchScreen}
-        options={{ tabBarLabel: 'Match' }}
-      />
+      <Tab.Screen 
+        name="Match" 
+        options={{ tabBarLabel: 'Match' }}>
+        {(props) => <MatchScreen {...props} userId={userId} />}
+      </Tab.Screen>
       <Tab.Screen 
         name="Chats" 
         options={{ tabBarLabel: 'Chats' }}>
