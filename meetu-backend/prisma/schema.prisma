@@ -12,12 +12,17 @@ generator client {
 }
 
 model Event {
-  id        Int      @id @default(autoincrement())
-  title     String
-  latitude  Float
-  longitude Float
-  userId    String?  // Supabase user ID of whoever created this pin (optional for legacy pins)
-  createdAt DateTime @default(now())
+  id              Int      @id @default(autoincrement())
+  title           String
+  latitude        Float
+  longitude       Float
+  userId          String?
+  description     String?
+  maxPax          Int      @default(1)
+  isPrivate       Boolean  @default(false)
+  attendees       String[] @default([])
+  pendingRequests String[] @default([])
+  createdAt       DateTime @default(now())
 }
 
 model Profile {
@@ -38,6 +43,7 @@ model Profile {
   prefYear     Int[]                 // preferred years e.g. [1, 2]
   prefHobbies  String[]              // preferred hobbies
   prefInterests String[]             // preferred interests
+  lookingFor   String?               // group size: "1", "3", "4", "5+"
 
   createdAt    DateTime @default(now())
 }

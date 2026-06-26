@@ -34,23 +34,115 @@ app.get('/api/pins', async (req, res) => {
 });
 
 // POST /api/pins — save a new pin to the database
-// Expects: { title, latitude, longitude, userId }
 app.post('/api/pins', async (req, res) => {
-  const { title, latitude, longitude, userId } = req.body;
+  const { title, latitude, longitude, userId, description, maxPax, isPrivate } = req.body;
 
-  // Basic validation — reject if any field is missing
   if (!title || !latitude || !longitude || !userId) {
     return res.status(400).json({ error: "Missing required fields: title, latitude, longitude, userId" });
   }
 
   try {
     const newEvent = await prisma.event.create({
-      data: { title, latitude, longitude, userId },
+      data: {
+        title, latitude, longitude, userId,
+        description: description || null,
+        maxPax: parseInt(maxPax) || 1,
+        isPrivate: isPrivate || false,
+        attendees: [userId],
+        pendingRequests: [],
+      },
     });
-    res.status(201).json(newEvent); // 201 = "Created" status code
+    res.status(201).json(newEvent);
   } catch (error) {
     console.error("Failed to create pin:", error);
     res.status(500).json({ error: "Failed to save pin to database" });
+  }
+});
+
+// POST /api/pins/:id/join — join a public event or request to join a private one
+app.post('/api/pins/:id/join', async (req, res) => {
+  const pinId = parseInt(req.params.id);
+  const { userId } = req.body;
+
+  if (!userId) return res.status(400).json({ error: "Missing userId" });
+
+  try {
+    const event = await prisma.event.findUnique({ where: { id: pinId } });
+    if (!event) return res.status(404).json({ error: "Pin not found" });
+
+    if (event.attendees.includes(userId))
+      return res.status(400).json({ error: "Already joined" });
+    if (event.pendingRequests.includes(userId))
+      return res.status(400).json({ error: "Already requested" });
+    if (event.attendees.length >= event.maxPax)
+      return res.status(400).json({ error: "Event is full" });
+
+    if (event.isPrivate) {
+      const updated = await prisma.event.update({
+        where: { id: pinId },
+        data: { pendingRequests: { push: userId } },
+      });
+      return res.json({ status: 'pending', event: updated });
+    } else {
+      const updated = await prisma.event.update({
+        where: { id: pinId },
+        data: { attendees: { push: userId } },
+      });
+      return res.json({ status: 'joined', event: updated });
+    }
+  } catch (error) {
+    console.error("Failed to join pin:", error);
+    res.status(500).json({ error: "Failed to join event" });
+  }
+});
+
+// POST /api/pins/:id/approve — host approves a pending join request
+app.post('/api/pins/:id/approve', async (req, res) => {
+  const pinId = parseInt(req.params.id);
+  const { hostId, requesterId } = req.body;
+
+  if (!hostId || !requesterId) return res.status(400).json({ error: "Missing hostId or requesterId" });
+
+  try {
+    const event = await prisma.event.findUnique({ where: { id: pinId } });
+    if (!event) return res.status(404).json({ error: "Pin not found" });
+    if (event.userId !== hostId) return res.status(403).json({ error: "Only the host can approve requests" });
+    if (event.attendees.length >= event.maxPax) return res.status(400).json({ error: "Event is full" });
+
+    const updated = await prisma.event.update({
+      where: { id: pinId },
+      data: {
+        pendingRequests: event.pendingRequests.filter(id => id !== requesterId),
+        attendees: { push: requesterId },
+      },
+    });
+    res.json(updated);
+  } catch (error) {
+    console.error("Failed to approve request:", error);
+    res.status(500).json({ error: "Failed to approve request" });
+  }
+});
+
+// POST /api/pins/:id/deny — host denies a pending join request
+app.post('/api/pins/:id/deny', async (req, res) => {
+  const pinId = parseInt(req.params.id);
+  const { hostId, requesterId } = req.body;
+
+  if (!hostId || !requesterId) return res.status(400).json({ error: "Missing hostId or requesterId" });
+
+  try {
+    const event = await prisma.event.findUnique({ where: { id: pinId } });
+    if (!event) return res.status(404).json({ error: "Pin not found" });
+    if (event.userId !== hostId) return res.status(403).json({ error: "Only the host can deny requests" });
+
+    const updated = await prisma.event.update({
+      where: { id: pinId },
+      data: { pendingRequests: event.pendingRequests.filter(id => id !== requesterId) },
+    });
+    res.json(updated);
+  } catch (error) {
+    console.error("Failed to deny request:", error);
+    res.status(500).json({ error: "Failed to deny request" });
   }
 });
 
@@ -107,7 +199,8 @@ app.post('/api/profile', async (req, res) => {
   const {
     userId, username, bio, age, faculty, degree, year,
     hobbies, interests,
-    prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests
+    prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests,
+    lookingFor,
   } = req.body;
 
   // Validate required fields
@@ -130,6 +223,7 @@ app.post('/api/profile', async (req, res) => {
         prefYear: prefYear || [],
         prefHobbies: prefHobbies || [],
         prefInterests: prefInterests || [],
+        lookingFor: lookingFor || null,
       },
     });
     res.status(201).json(profile);
@@ -145,7 +239,8 @@ app.put('/api/profile/:userId', async (req, res) => {
   const {
     username, bio, age, faculty, degree, year,
     hobbies, interests,
-    prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests
+    prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests,
+    lookingFor,
   } = req.body;
 
   try {
@@ -164,6 +259,7 @@ app.put('/api/profile/:userId', async (req, res) => {
         prefYear: prefYear || [],
         prefHobbies: prefHobbies || [],
         prefInterests: prefInterests || [],
+        lookingFor: lookingFor || null,
       },
     });
     res.json(profile);
@@ -206,13 +302,16 @@ app.get('/api/match/:userId', async (req, res) => {
       if (other.age >= me.prefAgeMin && other.age <= me.prefAgeMax) points += 2;
       if (me.age >= other.prefAgeMin && me.age <= other.prefAgeMax) points += 2;
 
+      // Both users want the same group size — strong signal of compatibility
+      if (me.lookingFor && other.lookingFor && me.lookingFor === other.lookingFor) points += 4;
+
       return { points, sharedHobbies, sharedInterests };
     };
 
     const matches = others
       .map(other => {
         const { points, sharedHobbies, sharedInterests } = score(me, other);
-        const compatibility = Math.min(Math.round((points / 30) * 100), 100);
+        const compatibility = Math.min(Math.round((points / 34) * 100), 100);
         return {
           userId: other.userId,
           username: other.username,
