@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, Alert, Modal, TextInput, Button } from 'react-native';
+import {
+  StyleSheet, View, Text, ActivityIndicator, Alert,
+  Modal, TextInput, TouchableOpacity, Switch, ScrollView,
+  Keyboard, TouchableWithoutFeedback,
+} from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -14,31 +18,37 @@ import ChatsScreen from './ChatsScreen';
 import ChatRoomScreen from './ChatRoomScreen';
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
-import { supabase } from './supabase';
 
 const BACKEND_URL = `${BASE_URL}/api/pins`;
 
-// Fallback Mock Pins
 const MOCK_PINS = [
-  { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group" },
-  { id: 'mock2', latitude: 1.2945, longitude: 103.7730, title: "COM3 Coding Session" },
+  { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group", description: null, maxPax: 4, isPrivate: false, attendees: [], pendingRequests: [] },
+  { id: 'mock2', latitude: 1.2945, longitude: 103.7730, title: "COM3 Coding Session", description: null, maxPax: 3, isPrivate: false, attendees: [], pendingRequests: [] },
 ];
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MapScreen({ userId, navigation }) {
-  const currentUserId = userId; // passed from MainTabs
+  const currentUserId = userId;
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newPinTitle, setNewPinTitle] = useState('');
+
+  // Create pin modal state
+  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [selectedCoordinate, setSelectedCoordinate] = useState(null);
+  const [newTitle, setNewTitle] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newMaxPax, setNewMaxPax] = useState('');
+  const [newIsPrivate, setNewIsPrivate] = useState(false);
+
+  // Pin detail modal state
+  const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const [selectedPin, setSelectedPin] = useState(null);
 
   useEffect(() => {
     (async () => {
-
       let { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'MeetU needs location access to show nearby events.');
@@ -61,91 +71,90 @@ function MapScreen({ userId, navigation }) {
 
   const handleMapLongPress = (coordinate) => {
     setSelectedCoordinate(coordinate);
-    setNewPinTitle('');
-    setModalVisible(true);
+    setNewTitle('');
+    setNewDescription('');
+    setNewMaxPax('');
+    setNewIsPrivate(false);
+    setCreateModalVisible(true);
   };
 
-  // Called when user taps "Drop Pin" — saves the pin to the database
   const handleDropPin = async () => {
-    if (!newPinTitle || newPinTitle.trim() === "") {
-      Alert.alert("Error", "Pin title cannot be empty!");
+    if (!newTitle.trim()) {
+      Alert.alert("Error", "Event name cannot be empty.");
+      return;
+    }
+    const pax = parseInt(newMaxPax);
+    if (!pax || pax < 1) {
+      Alert.alert("Error", "Please enter a valid number of spots.");
       return;
     }
 
-    setModalVisible(false);
-
-    // Debug: log what we're sending so we can see if anything is null
-    console.log("Dropping pin with:", {
-      title: newPinTitle,
-      latitude: selectedCoordinate?.latitude,
-      longitude: selectedCoordinate?.longitude,
-      userId: currentUserId,
-    });
+    Keyboard.dismiss();
+    setCreateModalVisible(false);
 
     try {
       const response = await axios.post(BACKEND_URL, {
-        title: newPinTitle,
+        title: newTitle.trim(),
         latitude: selectedCoordinate.latitude,
         longitude: selectedCoordinate.longitude,
         userId: currentUserId,
+        description: newDescription.trim() || null,
+        maxPax: pax,
+        isPrivate: newIsPrivate,
       });
-
-      // Add the newly saved pin to the map immediately (no refresh needed)
       setPins(prev => [...prev, response.data]);
-      Alert.alert("Pin Dropped!", `"${newPinTitle}" has been saved.`);
     } catch (error) {
       console.error("Failed to save pin:", error);
       Alert.alert("Error", "Could not save pin. Is the backend running?");
     }
   };
 
-  // Called when user taps a pin marker — if it's their pin, offer to delete it
   const handleMarkerPress = (pin) => {
-  // Mock pins can't be interacted with
-  if (pin.id.toString().startsWith('mock')) return;
+    if (pin.id.toString().startsWith('mock')) return;
+    setSelectedPin(pin);
+    setDetailModalVisible(true);
+  };
 
-  //offer to chat
-  if (pin.userId !== currentUserId) {
-    Alert.alert(pin.title, 'Want to chat with the person who dropped this pin?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Chat',
-        onPress: () => startChat({
-          currentUserId,
-          otherUserId: pin.userId,
-          pinId: pin.id.toString(),
-          otherUserName: 'Pin Owner',
-          navigation,
-        }),
-      },
-    ]);
-    return;
-  }
+  const handleJoin = async () => {
+    if (!selectedPin) return;
+    try {
+      const response = await axios.post(`${BACKEND_URL}/${selectedPin.id}/join`, {
+        userId: currentUserId,
+      });
+      const { status, event } = response.data;
+      // Update pin in local state
+      setPins(prev => prev.map(p => p.id === event.id ? event : p));
+      setSelectedPin(event);
+      if (status === 'pending') {
+        Alert.alert("Request Sent", "Your request to join has been sent to the host.");
+      } else {
+        Alert.alert("Joined!", `You've joined "${event.title}".`);
+      }
+    } catch (error) {
+      const msg = error.response?.data?.error || "Could not join event.";
+      Alert.alert("Error", msg);
+    }
+  };
 
-  Alert.alert(
-    "Your Pin",
-    `"${pin.title}" — do you want to delete this pin?`,
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await axios.delete(`${BACKEND_URL}/${pin.id}`, {
-              data: { userId: currentUserId },
-            });
-            setPins(prev => prev.filter(p => p.id !== pin.id));
-            Alert.alert("Deleted", "Your pin has been removed.");
-          } catch (error) {
-            console.error("Failed to delete pin:", error);
-            Alert.alert("Error", "Could not delete pin.");
-          }
-        },
-      },
-    ]
-  );
-};
+  const handleDeletePin = async () => {
+    if (!selectedPin) return;
+    setDetailModalVisible(false);
+    try {
+      await axios.delete(`${BACKEND_URL}/${selectedPin.id}`, {
+        data: { userId: currentUserId },
+      });
+      setPins(prev => prev.filter(p => p.id !== selectedPin.id));
+      Alert.alert("Deleted", "Your pin has been removed.");
+    } catch (error) {
+      console.error("Failed to delete pin:", error);
+      Alert.alert("Error", "Could not delete pin.");
+    }
+  };
+
+  const isOwner = selectedPin?.userId === currentUserId;
+  const hasJoined = selectedPin?.attendees?.includes(currentUserId);
+  const hasPending = selectedPin?.pendingRequests?.includes(currentUserId);
+  const spotsLeft = selectedPin ? selectedPin.maxPax - (selectedPin.attendees?.length ?? 0) : 0;
 
   if (loading) {
     return (
@@ -183,41 +192,186 @@ function MapScreen({ userId, navigation }) {
             key={pin.id}
             coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
             title={pin.title}
-            // Show a different colour for the current user's own pins
-            description={pin.userId === currentUserId ? "Your pin — tap to delete" : "MeetU Event Location"}
-            pinColor={pin.id.toString().startsWith('mock') ? 'orange' : pin.userId === currentUserId ? 'green' : 'red'}
-            onCalloutPress={() => handleMarkerPress(pin)} // tap the callout bubble to delete
+            description={
+              pin.id.toString().startsWith('mock')
+                ? 'Demo pin'
+                : pin.userId === currentUserId
+                ? 'Your event — tap for details'
+                : `${pin.maxPax - (pin.attendees?.length ?? 0)} spot(s) left`
+            }
+            pinColor={
+              pin.id.toString().startsWith('mock')
+                ? 'orange'
+                : pin.userId === currentUserId
+                ? 'green'
+                : 'red'
+            }
+            onCalloutPress={() => handleMarkerPress(pin)}
           />
         ))}
       </MapView>
 
-      {/* Drop Pin Modal */}
+      {/* ── Create Pin Modal ── */}
       <Modal
         animationType="slide"
         transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
+        visible={createModalVisible}
+        onRequestClose={() => setCreateModalVisible(false)}
       >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>New MeetU Spot</Text>
+            <Text style={styles.modalTitle}>New MeetU Event</Text>
 
+            <Text style={styles.fieldLabel}>Event name</Text>
             <TextInput
               style={styles.inputField}
-              placeholder="Enter a title for this meetup pin..."
-              value={newPinTitle}
-              onChangeText={setNewPinTitle}
+              placeholder="e.g. Badminton at UTown"
+              value={newTitle}
+              onChangeText={setNewTitle}
               placeholderTextColor="#999"
             />
 
-            <View style={styles.buttonRow}>
-              <View style={{ flex: 1, marginRight: 10 }}>
-                <Button title="Cancel" color="#FF3B30" onPress={() => setModalVisible(false)} />
+            <Text style={styles.fieldLabel}>Description <Text style={styles.optional}>(optional, max 200 chars)</Text></Text>
+            <TextInput
+              style={[styles.inputField, styles.textArea]}
+              placeholder="What's this event about?"
+              value={newDescription}
+              onChangeText={(t) => setNewDescription(t.slice(0, 200))}
+              placeholderTextColor="#999"
+              multiline
+            />
+            <Text style={styles.charCount}>{newDescription.length}/200</Text>
+
+            <Text style={styles.fieldLabel}>Number of spots</Text>
+            <TextInput
+              style={styles.inputField}
+              placeholder="e.g. 4"
+              value={newMaxPax}
+              onChangeText={setNewMaxPax}
+              keyboardType="numeric"
+              placeholderTextColor="#999"
+            />
+
+            <View style={styles.toggleRow}>
+              <View>
+                <Text style={styles.fieldLabel}>Private event</Text>
+                <Text style={styles.toggleSub}>Joiners need your approval</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Button title="Drop Pin" color="#007AFF" onPress={handleDropPin} />
-              </View>
+              <Switch
+                value={newIsPrivate}
+                onValueChange={setNewIsPrivate}
+                trackColor={{ false: '#DDD', true: '#0066FF' }}
+                thumbColor="#fff"
+              />
             </View>
+
+            <View style={styles.btnRow}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateModalVisible(false)}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmBtn} onPress={handleDropPin}>
+                <Text style={styles.confirmBtnText}>Drop Pin</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* ── Pin Detail Modal ── */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={detailModalVisible}
+        onRequestClose={() => setDetailModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            {selectedPin && (
+              <>
+                <View style={styles.detailHeader}>
+                  <Text style={styles.modalTitle}>{selectedPin.title}</Text>
+                  {selectedPin.isPrivate && (
+                    <View style={styles.privateBadge}>
+                      <Text style={styles.privateBadgeText}>Private</Text>
+                    </View>
+                  )}
+                </View>
+
+                {selectedPin.description ? (
+                  <Text style={styles.detailDescription}>{selectedPin.description}</Text>
+                ) : null}
+
+                <Text style={styles.detailSpots}>
+                  {spotsLeft > 0 ? `${spotsLeft} spot(s) left of ${selectedPin.maxPax}` : 'Event is full'}
+                </Text>
+
+                {/* Attendee dots */}
+                <View style={styles.attendeeDots}>
+                  {Array.from({ length: selectedPin.maxPax }).map((_, i) => (
+                    <View
+                      key={i}
+                      style={[
+                        styles.dot,
+                        i < (selectedPin.attendees?.length ?? 0) ? styles.dotFilled : styles.dotEmpty,
+                      ]}
+                    />
+                  ))}
+                </View>
+
+                <View style={styles.btnRow}>
+                  <TouchableOpacity
+                    style={styles.cancelBtn}
+                    onPress={() => setDetailModalVisible(false)}
+                  >
+                    <Text style={styles.cancelBtnText}>Close</Text>
+                  </TouchableOpacity>
+
+                  {!isOwner && (
+                    <TouchableOpacity
+                      style={[styles.chatBtn]}
+                      onPress={() => {
+                        setDetailModalVisible(false);
+                        startChat({
+                          currentUserId,
+                          otherUserId: selectedPin.userId,
+                          pinId: selectedPin.id.toString(),
+                          otherUserName: 'Pin Owner',
+                          navigation,
+                        });
+                      }}
+                    >
+                      <Text style={styles.confirmBtnText}>Chat</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {isOwner ? (
+                    <TouchableOpacity style={styles.deleteBtn} onPress={handleDeletePin}>
+                      <Text style={styles.confirmBtnText}>Delete</Text>
+                    </TouchableOpacity>
+                  ) : hasJoined ? (
+                    <View style={[styles.confirmBtn, { opacity: 0.5 }]}>
+                      <Text style={styles.confirmBtnText}>Joined</Text>
+                    </View>
+                  ) : hasPending ? (
+                    <View style={[styles.confirmBtn, { opacity: 0.5 }]}>
+                      <Text style={styles.confirmBtnText}>Pending</Text>
+                    </View>
+                  ) : spotsLeft > 0 ? (
+                    <TouchableOpacity style={styles.confirmBtn} onPress={handleJoin}>
+                      <Text style={styles.confirmBtnText}>
+                        {selectedPin.isPrivate ? 'Request' : 'Join'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={[styles.confirmBtn, { opacity: 0.5 }]}>
+                      <Text style={styles.confirmBtnText}>Full</Text>
+                    </View>
+                  )}
+                </View>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -225,8 +379,6 @@ function MapScreen({ userId, navigation }) {
   );
 }
 
-// Bottom tab navigator — shown after login
-// Wraps MapScreen + placeholder screens into a persistent tab bar
 function MainTabs({ route }) {
   const userId = route.params?.userId;
   return (
@@ -244,46 +396,31 @@ function MainTabs({ route }) {
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
       }}
     >
-      <Tab.Screen
-        name="Map"
-        options={{ tabBarLabel: 'Map' }}
-      >
+      <Tab.Screen name="Map" options={{ tabBarLabel: 'Map' }}>
         {(props) => <MapScreen {...props} userId={userId} />}
       </Tab.Screen>
-      <Tab.Screen
-        name="Profile"
-        options={{ tabBarLabel: 'Profile' }}
-      >
+      <Tab.Screen name="Profile" options={{ tabBarLabel: 'Profile' }}>
         {() => <ProfileScreen userId={userId} />}
       </Tab.Screen>
-      <Tab.Screen 
-        name="Match" 
-        options={{ tabBarLabel: 'Match' }}>
+      <Tab.Screen name="Match" options={{ tabBarLabel: 'Match' }}>
         {(props) => <MatchScreen {...props} userId={userId} />}
       </Tab.Screen>
-      <Tab.Screen 
-        name="Chats" 
-        options={{ tabBarLabel: 'Chats' }}>
+      <Tab.Screen name="Chats" options={{ tabBarLabel: 'Chats' }}>
         {(props) => <ChatsScreen {...props} userId={userId} />}
       </Tab.Screen>
     </Tab.Navigator>
   );
 }
 
-// Wraps LoginScreen to fit the navigator pattern
 function LoginScreenWrapper({ navigation }) {
   const handleLoginSuccess = async (userId) => {
-    // After login, check if this user has already set up their profile
     try {
-      await axios.get(`${BACKEND_URL.replace('/api/pins', '')}/api/profile/${userId}`);
-      // Profile exists — go to main app with tab bar
+      await axios.get(`${BASE_URL}/api/profile/${userId}`);
       navigation.replace('MainTabs', { userId });
     } catch (error) {
       if (error.response?.status === 404) {
-        // No profile yet — send them to profile setup first
         navigation.replace('ProfileSetup', { userId });
       } else {
-        // Some other error — still let them in to avoid blocking login
         navigation.replace('MainTabs', { userId });
       }
     }
@@ -309,55 +446,73 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  map: {
-    width: '100%',
-    height: '100%',
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F5F7FA',
-  },
+  container: { flex: 1 },
+  map: { width: '100%', height: '100%' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FA' },
+
   modalOverlay: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)'
+    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   modalContent: {
-    width: 310,
-    padding: 20,
-    backgroundColor: 'white',
-    borderRadius: 12,
-    alignItems: 'center',
+    width: '88%',
+    padding: 24,
+    backgroundColor: '#fff',
+    borderRadius: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
   },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 15,
-    color: '#333'
-  },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#1A1A2E', marginBottom: 16 },
+
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#333', marginBottom: 4 },
+  optional: { fontWeight: '400', color: '#999' },
   inputField: {
-    width: '100%',
-    borderWidth: 1,
-    borderColor: '#DDD',
-    borderRadius: 6,
-    padding: 10,
-    marginBottom: 20,
-    color: '#333'
+    borderWidth: 1, borderColor: '#DDD', borderRadius: 8,
+    padding: 10, fontSize: 14, color: '#333', backgroundColor: '#F9F9F9', marginBottom: 12,
   },
-  buttonRow: {
-    flexDirection: 'row',
-    width: '100%',
-    justifyContent: 'space-between'
-  }
+  textArea: { height: 72, textAlignVertical: 'top' },
+  charCount: { fontSize: 11, color: '#999', textAlign: 'right', marginTop: -8, marginBottom: 12 },
+
+  toggleRow: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginBottom: 20, marginTop: 4,
+  },
+  toggleSub: { fontSize: 12, color: '#999', marginTop: 2 },
+
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  cancelBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#F0F0F0', alignItems: 'center',
+  },
+  cancelBtnText: { color: '#333', fontWeight: '600', fontSize: 14 },
+  confirmBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#0066FF', alignItems: 'center',
+  },
+  confirmBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
+  chatBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#34C759', alignItems: 'center',
+  },
+  deleteBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#FF3B30', alignItems: 'center',
+  },
+
+  detailHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  privateBadge: {
+    backgroundColor: '#FFF3CD', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2,
+  },
+  privateBadgeText: { fontSize: 11, color: '#856404', fontWeight: '600' },
+  detailDescription: { fontSize: 14, color: '#555', marginBottom: 12, lineHeight: 20 },
+  detailSpots: { fontSize: 13, fontWeight: '600', color: '#0066FF', marginBottom: 8 },
+  attendeeDots: { flexDirection: 'row', gap: 6, marginBottom: 20 },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  dotFilled: { backgroundColor: '#0066FF' },
+  dotEmpty: { backgroundColor: '#DDD' },
 });

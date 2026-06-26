@@ -93,6 +93,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
   const [prefYear, setPrefYear] = useState(existingProfile?.prefYear || []);
   const [prefHobbies, setPrefHobbies] = useState(existingProfile?.prefHobbies || []);
   const [prefInterests, setPrefInterests] = useState(existingProfile?.prefInterests || []);
+  const [lookingFor, setLookingFor] = useState(existingProfile?.lookingFor || '');
 
   const [loading, setLoading] = useState(false);
 
@@ -140,6 +141,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
       prefYear: prefYear.map(Number),
       prefHobbies,
       prefInterests,
+      lookingFor: lookingFor || null,
     };
 
     try {
@@ -285,6 +287,19 @@ export default function ProfileSetupScreen({ navigation, route }) {
 
         <Text style={[styles.label, { marginTop: 24 }]}>Preferred interests <Text style={styles.optional}>(optional)</Text></Text>
         <ChipSelector options={INTERESTS} selected={prefInterests} onToggle={(val) => toggle(setPrefInterests, val)} />
+
+        <Text style={[styles.label, { marginTop: 24 }]}>Looking for <Text style={styles.optional}>(optional)</Text></Text>
+        <View style={styles.chipContainer}>
+          {['1 person', 'Group of 3', 'Group of 4', 'Group of 5+'].map(opt => (
+            <TouchableOpacity
+              key={opt}
+              style={[styles.chip, lookingFor === opt && styles.chipSelected]}
+              onPress={() => setLookingFor(prev => prev === opt ? '' : opt)}
+            >
+              <Text style={[styles.chipText, lookingFor === opt && styles.chipTextSelected]}>{opt}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
         <View style={styles.buttonRow}>
           <TouchableOpacity style={[styles.button, styles.backButton]} onPress={() => setStep(2)}>
