@@ -4,6 +4,8 @@ import {
   StyleSheet, ActivityIndicator, SafeAreaView,
 } from 'react-native';
 import { supabase } from './supabase';
+import axios from 'axios';
+import { BACKEND_URL } from './config';
 
 export default function ChatsScreen({ userId, navigation }) {
   const [conversations, setConversations] = useState([]);
@@ -33,12 +35,14 @@ export default function ChatsScreen({ userId, navigation }) {
       (data ?? []).map(async (conv) => {
         const otherId = conv.user1_id === userId ? conv.user2_id : conv.user1_id;
 
-        // Fetch the other user's display name from the profiles table
-        const { data: profileData } = await supabase
-          .from('profiles')
-          .select('name, avatar_url')
-          .eq('user_id', otherId)
-          .single();
+        // Fetch the other user's username from our backend profile API
+        let otherUsername = 'Unknown';
+        try {
+          const { data: profileData } = await axios.get(`${BACKEND_URL}/api/profile/${otherId}`);
+          otherUsername = profileData?.username ?? 'Unknown';
+        } catch (e) {
+          // profile not found — keep 'Unknown'
+        }
 
         // Fetch the most recent message in this thread
         const { data: lastMsgData } = await supabase
@@ -52,7 +56,7 @@ export default function ChatsScreen({ userId, navigation }) {
         return {
           ...conv,
           otherUserId: otherId,
-          otherUserName: profileData?.name ?? 'Unknown',
+          otherUserName: otherUsername,
           lastMessage: lastMsgData?.content ?? 'No messages yet',
           lastMessageTime: lastMsgData?.created_at ?? conv.created_at,
           lastSenderId: lastMsgData?.sender_id,
