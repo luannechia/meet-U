@@ -63,27 +63,13 @@ export default function ChatRoomScreen({ route }) {
     if (!trimmed) return;
     setText('');
 
-    // Optimistic UI
-    const optimistic = {
-      id: `temp-${Date.now()}`,
-      conversation_id: conversationId,
-      sender_id: currentUserId,
-      content: trimmed,
-      created_at: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, optimistic]);
-
     const { error } = await supabase.from('messages').insert({
       conversation_id: conversationId,
       sender_id: currentUserId,
       content: trimmed,
     });
 
-    if (error) {
-      console.error('Send failed:', error.message);
-      // Roll back optimistic message on failure
-      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
-    }
+    if (error) console.error('Send failed:', error.message);
   };
 
   //Auto-scroll to bottom when messages change
