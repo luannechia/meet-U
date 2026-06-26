@@ -14,7 +14,7 @@ export default function ChatRoomScreen({ route }) {
   const [loading, setLoading] = useState(true);
   const flatListRef = useRef(null);
 
-  //existing messages 
+  //existing messages
   useEffect(() => {
     const fetchMessages = async () => {
       const { data, error } = await supabase
@@ -86,7 +86,7 @@ export default function ChatRoomScreen({ route }) {
     }
   };
 
-  //Auto-scroll to bottom when messages change 
+  //Auto-scroll to bottom when messages change
   useEffect(() => {
     if (messages.length > 0) {
       setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
