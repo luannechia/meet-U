@@ -30,7 +30,7 @@ export default function ChatRoomScreen({ route }) {
     fetchMessages();
   }, [conversationId]);
 
-  //Subscribe to new messages in real time
+  // subscribe to new messages in real time
   useEffect(() => {
     const channel = supabase
       .channel(`room:${conversationId}`)
@@ -72,7 +72,7 @@ export default function ChatRoomScreen({ route }) {
     if (error) console.error('Send failed:', error.message);
   };
 
-  //Auto-scroll to bottom when messages change
+  // auto-scroll to bottom when messages change
   useEffect(() => {
     if (messages.length > 0) {
       setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
@@ -148,6 +148,7 @@ export default function ChatRoomScreen({ route }) {
   );
 }
 
+// ui settings
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F5F7FA' },
   container: { flex: 1 },

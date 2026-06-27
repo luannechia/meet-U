@@ -19,6 +19,7 @@ import ChatRoomScreen from './ChatRoomScreen';
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
 
+// links to backend api
 const BACKEND_URL = `${BASE_URL}/api/pins`;
 
 const MOCK_PINS = [
@@ -35,7 +36,7 @@ function MapScreen({ userId, navigation }) {
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Create pin modal state
+  // create pin modal state
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [selectedCoordinate, setSelectedCoordinate] = useState(null);
   const [newTitle, setNewTitle] = useState('');
@@ -43,10 +44,11 @@ function MapScreen({ userId, navigation }) {
   const [newMaxPax, setNewMaxPax] = useState('');
   const [newIsPrivate, setNewIsPrivate] = useState(false);
 
-  // Pin detail modal state
+  // pin detail modal state
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [selectedPin, setSelectedPin] = useState(null);
 
+  // try block to handle backend errors
   useEffect(() => {
     (async () => {
       let { status } = await Location.requestForegroundPermissionsAsync();
@@ -78,6 +80,7 @@ function MapScreen({ userId, navigation }) {
     setCreateModalVisible(true);
   };
 
+  // drop pin logic
   const handleDropPin = async () => {
     if (!newTitle.trim()) {
       Alert.alert("Error", "Event name cannot be empty.");
@@ -151,6 +154,7 @@ function MapScreen({ userId, navigation }) {
     }
   };
 
+  // these are used for owner can delete pin logic as well as join logic for events
   const isOwner = selectedPin?.userId === currentUserId;
   const hasJoined = selectedPin?.attendees?.includes(currentUserId);
   const hasPending = selectedPin?.pendingRequests?.includes(currentUserId);
@@ -211,7 +215,7 @@ function MapScreen({ userId, navigation }) {
         ))}
       </MapView>
 
-      {/* ── Create Pin Modal ── */}
+      {/* create pin modal */}
       <Modal
         animationType="slide"
         transparent={true}
@@ -279,7 +283,7 @@ function MapScreen({ userId, navigation }) {
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* ── Pin Detail Modal ── */}
+      {/* pin detail modal */}
       <Modal
         animationType="slide"
         transparent={true}
@@ -379,6 +383,7 @@ function MapScreen({ userId, navigation }) {
   );
 }
 
+// used for navigation within the navigation taskbar
 function MainTabs({ route }) {
   const userId = route.params?.userId;
   return (
@@ -445,6 +450,8 @@ export default function App() {
   );
 }
 
+
+// ui settings, do follow the colour and minimalistic formats
 const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { width: '100%', height: '100%' },
