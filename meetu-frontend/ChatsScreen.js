@@ -20,7 +20,7 @@ export default function ChatsScreen({ userId, navigation }) {
   );
 
   const fetchConversations = async () => {
-    // Fetch all conversations the current user is part of
+    // fetch all conversations the current user is part of
     const { data, error } = await supabase
       .from('conversations')
       .select('*')
@@ -33,21 +33,21 @@ export default function ChatsScreen({ userId, navigation }) {
       return;
     }
 
-    // For each conversation, get the other user's profile and the last message
+    // for each conversation, get the other user's profile and the last message
     const enriched = await Promise.all(
       (data ?? []).map(async (conv) => {
         const otherId = conv.user1_id === userId ? conv.user2_id : conv.user1_id;
 
-        // Fetch the other user's username from our backend profile API
+        // fetch the other user's username from our backend profile API
         let otherUsername = 'Unknown';
         try {
           const { data: profileData } = await axios.get(`${BACKEND_URL}/api/profile/${otherId}`);
           otherUsername = profileData?.username ?? 'Unknown';
         } catch (e) {
-          // profile not found — keep 'Unknown'
+          // if the profile is not found, keep 'Unknown'
         }
 
-        // Fetch the most recent message in this thread
+        // fetch the most recent message in this thread
         const { data: lastMsgData } = await supabase
           .from('messages')
           .select('content, created_at, sender_id')
@@ -79,6 +79,7 @@ export default function ChatsScreen({ userId, navigation }) {
     });
   };
 
+  // format the time for the messages
   const formatTime = (iso) => {
     const date = new Date(iso);
     const now = new Date();
@@ -150,6 +151,7 @@ export default function ChatsScreen({ userId, navigation }) {
   );
 }
 
+// ui settings for the chat screen
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F5F7FA' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
