@@ -33,6 +33,7 @@ export default function LandingScreen({ navigation, route }) {
   );
 }
 
+// ui settings for the landing screen
 const styles = StyleSheet.create({
   container: {
     flex: 1,
