@@ -1,4 +1,4 @@
-// Scoring logic extracted so it can be imported and unit tested independently
+// scoring logic extracted so can import and unit test independently
 
 function score(me, other) {
   let points = 0;

@@ -2,19 +2,17 @@ require('dotenv').config();
 
 const express = require('express');
 const cors = require('cors');
-
-// Prisma 7 Requirements: Import the client AND the new PostgreSQL driver adapters
 const { PrismaClient } = require('@prisma/client');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { Pool } = require('pg');
 
-//Creating the raw connection pool using the .env string
+// creating the raw connection pool using the .env string
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
-//Wrap it inside Prisma's official driver adapter
+// wrap it inside Prisma's official driver adapter
 const adapter = new PrismaPg(pool);
 
-//Pass the adapter straight into the Prisma Client constructor
+// pass the adapter straight into prisma client constructor
 const prisma = new PrismaClient({ adapter });
 
 const { score } = require('./matching');
@@ -24,7 +22,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// GET /api/pins — fetch all pins from the database
+// GET: fetch all pins from the database
 app.get('/api/pins', async (req, res) => {
   try {
     const events = await prisma.event.findMany();
@@ -35,7 +33,7 @@ app.get('/api/pins', async (req, res) => {
   }
 });
 
-// POST /api/pins — save a new pin to the database
+// POST: save a new pin to the database
 app.post('/api/pins', async (req, res) => {
   const { title, latitude, longitude, userId, description, maxPax, isPrivate } = req.body;
 
@@ -61,7 +59,7 @@ app.post('/api/pins', async (req, res) => {
   }
 });
 
-// POST /api/pins/:id/join — join a public event or request to join a private one
+// join: join a public event or request to join a private one
 app.post('/api/pins/:id/join', async (req, res) => {
   const pinId = parseInt(req.params.id);
   const { userId } = req.body;
@@ -98,7 +96,7 @@ app.post('/api/pins/:id/join', async (req, res) => {
   }
 });
 
-// POST /api/pins/:id/approve — host approves a pending join request
+// approve: host approves a pending join request
 app.post('/api/pins/:id/approve', async (req, res) => {
   const pinId = parseInt(req.params.id);
   const { hostId, requesterId } = req.body;
@@ -125,7 +123,7 @@ app.post('/api/pins/:id/approve', async (req, res) => {
   }
 });
 
-// POST /api/pins/:id/deny — host denies a pending join request
+// deny: host denies a pending join request
 app.post('/api/pins/:id/deny', async (req, res) => {
   const pinId = parseInt(req.params.id);
   const { hostId, requesterId } = req.body;
@@ -148,8 +146,8 @@ app.post('/api/pins/:id/deny', async (req, res) => {
   }
 });
 
-// DELETE /api/pins/:id — delete a pin, only if it belongs to the requesting user
-// Expects: { userId } in the request body
+// DELETE: delete a pin, only if it belongs to the requesting user
+// expects: { userId } in the request body
 app.delete('/api/pins/:id', async (req, res) => {
   const pinId = parseInt(req.params.id); // pin ID comes from the URL e.g. /api/pins/5
   const { userId } = req.body;
@@ -159,28 +157,28 @@ app.delete('/api/pins/:id', async (req, res) => {
   }
 
   try {
-    // Find the pin and check it exists
+    // find the pin and check it exists
     const event = await prisma.event.findUnique({ where: { id: pinId } });
 
     if (!event) {
       return res.status(404).json({ error: "Pin not found" });
     }
 
-    // Check the pin belongs to the user making the request
+    // check if the pin belongs to the user making the request
     if (event.userId !== userId) {
-      return res.status(403).json({ error: "You can only delete your own pins" });
+      return res.status(403).json({ error: "You can only delete your own pins" }); // exception handling in case of bugs but should not happen 
     }
 
     await prisma.event.delete({ where: { id: pinId } });
     res.json({ message: "Pin deleted successfully" });
   } catch (error) {
-    console.error("Failed to delete pin:", error);
+    console.error("Failed to delete pin:", error); // exception handling
     res.status(500).json({ error: "Failed to delete pin from database" });
   }
 });
 
-// GET /api/profile/:userId — check if a profile exists for this user
-// Used after login to decide: go to Landing (has profile) or ProfileSetup (no profile)
+// GET: check if a profile exists for this user
+// ysed after login to decide: go to Landing (has profile) or ProfileSetup (no profile)
 app.get('/api/profile/:userId', async (req, res) => {
   const { userId } = req.params;
   try {
@@ -195,8 +193,8 @@ app.get('/api/profile/:userId', async (req, res) => {
   }
 });
 
-// POST /api/profile — create a new profile after first login
-// Expects all profile fields in the request body
+// POST: create a new profile after first login
+// expects all profile fields in the request body
 app.post('/api/profile', async (req, res) => {
   const {
     userId, username, bio, age, faculty, degree, year,
@@ -205,7 +203,7 @@ app.post('/api/profile', async (req, res) => {
     lookingFor,
   } = req.body;
 
-  // Validate required fields
+  // validate required fields (compulsory, non nullable in db)
   if (!userId || !username || !age || !faculty || !degree || !year) {
     return res.status(400).json({ error: "Missing required fields" });
   }
@@ -235,7 +233,7 @@ app.post('/api/profile', async (req, res) => {
   }
 });
 
-// PUT /api/profile/:userId — update an existing profile
+// PUT: update an existing profile
 app.put('/api/profile/:userId', async (req, res) => {
   const { userId } = req.params;
   const {
@@ -270,7 +268,7 @@ app.put('/api/profile/:userId', async (req, res) => {
     res.status(500).json({ error: "Failed to update profile" });
   }
 });
-//ranked matches
+// ranked matches
 app.get('/api/match/:userId', async (req, res) => {
   const { userId } = req.params;
 
