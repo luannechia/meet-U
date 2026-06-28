@@ -6,13 +6,14 @@ import {
 import axios from 'axios';
 import { BACKEND_URL } from './config';
 
-// ── NUS Data ────────────────────────────────────────────────────────────────
+// hardcoded nus data here so that there's higher data integrity for easier score based matchmaking
 const FACULTIES = [
   'Computing', 'Business', 'Engineering', 'Science',
   'Arts & Social Sciences', 'Law', 'Medicine', 'Dentistry',
   'Nursing', 'Design & Engineering', 'Music', 'Public Policy',
 ];
 
+// these lists can be edited easily in the event more degrees appear
 const DEGREES_BY_FACULTY = {
   'Computing': ['Computer Science', 'Information Systems', 'Computer Engineering', 'Business Analytics'],
   'Business': ['BBA', 'Accountancy', 'Business Analytics'],
@@ -28,6 +29,7 @@ const DEGREES_BY_FACULTY = {
   'Public Policy': ['MPP'],
 };
 
+// both hobbies and interests intentionally hardcoded for the sake of limiting the complexity of the project, can add more in the future
 const HOBBIES = [
   'Gaming', 'Sports', 'Cooking', 'Reading', 'Music',
   'Art', 'Photography', 'Travel', 'Fitness', 'Dancing',
@@ -42,8 +44,8 @@ const INTERESTS = [
 
 const YEARS = [1, 2, 3, 4];
 
-// ── Reusable chip selector component ────────────────────────────────────────
-// A row of tappable chips — tapping toggles selection on/off
+// reusable button selector component
+// a row of tappable chips, where tapping toggles selection on/off
 function ChipSelector({ options, selected, onToggle, max }) {
   return (
     <View style={styles.chipContainer}>
@@ -66,7 +68,7 @@ function ChipSelector({ options, selected, onToggle, max }) {
   );
 }
 
-// ── Main Screen ──────────────────────────────────────────────────────────────
+// main screen
 export default function ProfileSetupScreen({ navigation, route }) {
   const userId = route.params?.userId;
   const existingProfile = route.params?.existingProfile; // passed when editing
@@ -74,7 +76,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
 
   const [step, setStep] = useState(1);
 
-  // Step 1 — pre-fill with existing data if editing
+  // step 1 — pre-fill with existing data if editing
   const [username, setUsername] = useState(existingProfile?.username || '');
   const [bio, setBio] = useState(existingProfile?.bio || '');
   const [age, setAge] = useState(existingProfile?.age?.toString() || '');
@@ -82,11 +84,11 @@ export default function ProfileSetupScreen({ navigation, route }) {
   const [degree, setDegree] = useState(existingProfile?.degree || '');
   const [year, setYear] = useState(existingProfile?.year || '');
 
-  // Step 2
+  // step 2
   const [hobbies, setHobbies] = useState(existingProfile?.hobbies || []);
   const [interests, setInterests] = useState(existingProfile?.interests || []);
 
-  // Step 3
+  // step 3
   const [prefAgeMin, setPrefAgeMin] = useState(existingProfile?.prefAgeMin?.toString() || '18');
   const [prefAgeMax, setPrefAgeMax] = useState(existingProfile?.prefAgeMax?.toString() || '30');
   const [prefFaculty, setPrefFaculty] = useState(existingProfile?.prefFaculty || []);
@@ -97,14 +99,14 @@ export default function ProfileSetupScreen({ navigation, route }) {
 
   const [loading, setLoading] = useState(false);
 
-  // Toggle a value in an array (for multi-select chips)
+  // toggle a value in an array (for multi-select chips)
   const toggle = (setter, value) => {
     setter(prev =>
       prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value]
     );
   };
 
-  // Validate step 1 before moving on
+  // validate step 1 before moving on
   const handleStep1Next = () => {
     if (!username.trim()) return Alert.alert('Required', 'Please enter a username.');
     if (!age || isNaN(age) || parseInt(age) < 16 || parseInt(age) > 99)
@@ -115,14 +117,14 @@ export default function ProfileSetupScreen({ navigation, route }) {
     setStep(2);
   };
 
-  // Validate step 2 before moving on
+  // validate step 2 before moving on
   const handleStep2Next = () => {
     if (hobbies.length === 0) return Alert.alert('Required', 'Please select at least one hobby.');
     if (interests.length === 0) return Alert.alert('Required', 'Please select at least one interest.');
     setStep(3);
   };
 
-  // Final submit — POST for new profile, PUT for editing existing
+  // final submit, POST for new profile, PUT for editing existing
   const handleSubmit = async () => {
     setLoading(true);
     const payload = {
@@ -146,13 +148,13 @@ export default function ProfileSetupScreen({ navigation, route }) {
 
     try {
       if (isEditing) {
-        // Update existing profile
+        // update existing profile
         await axios.put(`${BACKEND_URL}/api/profile/${userId}`, payload);
       } else {
-        // Create new profile
+        // create new profile
         await axios.post(`${BACKEND_URL}/api/profile`, payload);
       }
-      // Go back to main tabs — ProfileScreen will refresh via useFocusEffect
+      // go back to main tabs, ProfileScreen will refresh via useFocusEffect
       navigation.replace('MainTabs', { userId });
     } catch (error) {
       console.error("Failed to save profile:", error);
@@ -162,7 +164,8 @@ export default function ProfileSetupScreen({ navigation, route }) {
     }
   };
 
-  // ── Step 1: Basic Info ─────────────────────────────────────────────────────
+  // profile set up split into multiple steps, compartmentalization makes ui cleaner and more intuitive for user experience
+  // step 1: user info
   if (step === 1) {
     return (
       <SafeAreaView style={styles.container}>
@@ -184,7 +187,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
             max={1}
           />
 
-          {/* Only show degrees once a faculty is selected */}
+          {/* only show degrees once a faculty is selected, for a cleaner design */}
           {faculty ? (
             <>
               <Text style={styles.label}>Degree</Text>
@@ -222,7 +225,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
     );
   }
 
-  // ── Step 2: Hobbies & Interests ────────────────────────────────────────────
+  // step 2: user's hobbies and interests
   if (step === 2) {
     return (
       <SafeAreaView style={styles.container}>
@@ -249,7 +252,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
     );
   }
 
-  // ── Step 3: Preferences ────────────────────────────────────────────────────
+  // step 3: user's preferences, this serves as the basis for score based matchmaking
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -314,37 +317,115 @@ export default function ProfileSetupScreen({ navigation, route }) {
   );
 }
 
+// ui for profile set up screen, went with the same minimalist vibe
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F5F7FA' },
-  scroll: { padding: 24, paddingBottom: 48 },
-  stepLabel: { fontSize: 13, color: '#999', marginBottom: 4 },
-  title: { fontSize: 26, fontWeight: 'bold', color: '#1A1A2E', marginBottom: 6 },
-  subtitle: { fontSize: 14, color: '#666', marginBottom: 24 },
-  label: { fontSize: 15, fontWeight: '600', color: '#333', marginTop: 20, marginBottom: 8 },
-  optional: { fontWeight: '400', color: '#999' },
+  container: { flex: 1, 
+    backgroundColor: '#F5F7FA' 
+  },
+  scroll: { 
+    padding: 24, 
+    paddingBottom: 48 
+  },
+  stepLabel: { 
+    fontSize: 13, 
+    color: '#999', 
+    marginBottom: 4 
+  },
+  title: { 
+    fontSize: 26, 
+    fontWeight: 'bold', 
+    color: '#1A1A2E', marginBottom: 6 },
+  subtitle: { 
+    fontSize: 14, 
+    color: '#666', 
+    marginBottom: 24 
+  },
+  label: { 
+    fontSize: 15, 
+    fontWeight: '600', 
+    color: '#333', 
+    marginTop: 20, 
+    marginBottom: 8 
+  },
+  optional: { 
+    fontWeight: '400', 
+    color: '#999' },
   input: {
-    borderWidth: 1, borderColor: '#DDD', borderRadius: 8,
-    padding: 12, fontSize: 15, backgroundColor: '#fff', marginBottom: 4,
+    borderWidth: 1, 
+    borderColor: '#DDD', 
+    borderRadius: 8,
+    padding: 12, 
+    fontSize: 15, 
+    backgroundColor: '#fff', 
+    marginBottom: 4,
   },
-  bioInput: { height: 80, textAlignVertical: 'top' },
-  halfInput: { flex: 1 },
-  rowInputs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rangeSeparator: { color: '#666', fontSize: 15, marginHorizontal: 4 },
-  chipContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  bioInput: { 
+    height: 80, 
+    textAlignVertical: 'top' 
+  },
+  halfInput: { 
+    flex: 1 
+  },
+  rowInputs: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    gap: 8 
+  },
+  rangeSeparator: { 
+    color: '#666', 
+    fontSize: 15, 
+    marginHorizontal: 4 
+  },
+  chipContainer: { 
+    flexDirection: 'row', 
+    flexWrap: 'wrap', 
+    gap: 8 
+  },
   chip: {
-    paddingHorizontal: 14, paddingVertical: 8,
-    borderRadius: 20, borderWidth: 1, borderColor: '#DDD', backgroundColor: '#fff',
+    paddingHorizontal: 14, 
+    paddingVertical: 8,
+    borderRadius: 20, 
+    borderWidth: 1, 
+    borderColor: '#DDD', 
+    backgroundColor: '#fff',
   },
-  chipSelected: { backgroundColor: '#0066FF', borderColor: '#0066FF' },
-  chipDisabled: { opacity: 0.4 },
-  chipText: { fontSize: 13, color: '#333' },
-  chipTextSelected: { color: '#fff', fontWeight: '600' },
+  chipSelected: { 
+    backgroundColor: '#0066FF', 
+    borderColor: '#0066FF' },
+  chipDisabled: { 
+    opacity: 0.4 
+  },
+  chipText: { 
+    fontSize: 13, 
+    color: '#333' 
+  },
+  chipTextSelected: { 
+    color: '#fff', 
+    fontWeight: '600' },
   button: {
-    backgroundColor: '#0066FF', padding: 16, borderRadius: 12,
-    alignItems: 'center', marginTop: 32,
+    backgroundColor: '#0066FF', 
+    padding: 16, 
+    borderRadius: 12,
+    alignItems: 'center', 
+    marginTop: 32,
   },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  backButton: { backgroundColor: '#F0F0F0', marginRight: 12, flex: 0.4 },
-  backButtonText: { color: '#333', fontSize: 16, fontWeight: '600' },
-  buttonRow: { flexDirection: 'row', alignItems: 'center' },
+  buttonText: { 
+    color: '#fff', 
+    fontSize: 16, 
+    fontWeight: '600' 
+  },
+  backButton: { 
+    backgroundColor: '#F0F0F0', 
+    marginRight: 12, 
+    flex: 0.4 
+  },
+  backButtonText: { 
+    color: '#333', 
+    fontSize: 16, 
+    fontWeight: '600' 
+  },
+  buttonRow: { 
+    flexDirection: 'row', 
+    alignItems: 'center' 
+  },
 });

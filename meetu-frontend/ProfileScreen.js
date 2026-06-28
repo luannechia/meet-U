@@ -78,7 +78,8 @@ export default function ProfileScreen({ userId }) {
   };
 
   const handleEditProfile = () => {
-    // Pass existing profile data to ProfileSetupScreen so fields are pre-filled
+    // pass existing profile data to ProfileSetupScreen so fields are pre-filled and data that was previously filled doesn't need to be filled again
+    // ^ user experience feature
     navigation.navigate('ProfileSetup', { userId, existingProfile: profile });
   };
 
@@ -154,6 +155,7 @@ export default function ProfileScreen({ userId }) {
   );
 }
 
+// ui settings for profile screen
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F7FA' },
   scroll: { padding: 24, paddingBottom: 48 },

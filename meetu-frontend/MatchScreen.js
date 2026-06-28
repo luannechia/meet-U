@@ -9,14 +9,14 @@ import { startChat } from './startChat';
 import { BACKEND_URL } from './config';
 
 
-// Colour for the compatibility arc — green at 80+, blue at 50+, grey below
+// colour for the compatibility arc, green at 80+, blue at 50+, grey below 50 for more intuitive user experience
 const compatColour = (pct) => {
   if (pct >= 80) return '#00C48C';
   if (pct >= 50) return '#0066FF';
   return '#C0C0C0';
 };
 
-// Small pill tag for shared hobbies / interests
+// small pill tag for shared hobbies/interests
 function Tag({ label, colour }) {
   return (
     <View style={[styles.tag, { backgroundColor: colour + '18', borderColor: colour + '44' }]}>
@@ -25,7 +25,7 @@ function Tag({ label, colour }) {
   );
 }
 
-// Circular compatibility score badge
+// circular compatibility score badge
 function CompatBadge({ pct }) {
   const colour = compatColour(pct);
   return (
@@ -42,7 +42,7 @@ function MatchCard({ item, currentUserId, navigation }) {
 
   return (
     <View style={styles.card}>
-      {/* Top row: avatar initial + name/meta + badge */}
+      {/* top row: avatar initial + name/meta + badge */}
       <View style={styles.cardTop}>
         <View style={[styles.avatar, { backgroundColor: colour + '22', borderColor: colour }]}>
           <Text style={[styles.avatarText, { color: colour }]}>
@@ -59,12 +59,12 @@ function MatchCard({ item, currentUserId, navigation }) {
         <CompatBadge pct={item.compatibility} />
       </View>
 
-      {/* Bio */}
+      {/* user bio */}
       {item.bio ? (
         <Text style={styles.bio} numberOfLines={2}>{item.bio}</Text>
       ) : null}
 
-      {/* Shared tags */}
+      {/* shared tags */}
       {(item.sharedHobbies.length > 0 || item.sharedInterests.length > 0) && (
         <View style={styles.tagSection}>
           <Text style={styles.tagLabel}>You both like</Text>
@@ -79,7 +79,7 @@ function MatchCard({ item, currentUserId, navigation }) {
         </View>
       )}
 
-      {/* Chat button */}
+      {/* chat button */}
       <TouchableOpacity
         style={[styles.chatBtn, { backgroundColor: colour }]}
         onPress={() =>
@@ -117,7 +117,7 @@ export default function MatchScreen({ userId, navigation }) {
     }
   };
 
-  // Reload every time the tab is focused
+  // reload every time the tab is focused
   useFocusEffect(
     useCallback(() => {
       setLoading(true);
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
 
   list: { padding: 16, gap: 12 },
 
-  // ── Card ──────────────────────────────────────────────────────────────────
+  // card
   card: {
     backgroundColor: '#fff',
     borderRadius: 16,
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   cardName: { fontSize: 16, fontWeight: '700', color: '#1A1A2E' },
   cardSub: { fontSize: 12, color: '#888', marginTop: 1 },
 
-  // Compatibility badge
+  // compatibility badge
   badge: {
     width: 52,
     height: 52,
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
 
   bio: { fontSize: 13, color: '#555', lineHeight: 18, marginBottom: 10 },
 
-  // Tags
+  // tags
   tagSection: { marginBottom: 12 },
   tagLabel: { fontSize: 11, fontWeight: '600', color: '#999', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   },
   tagText: { fontSize: 12, fontWeight: '600' },
 
-  // Chat button
+  // chat button
   chatBtn: {
     borderRadius: 10,
     paddingVertical: 11,
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   },
   chatBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
 
-  // Empty / error states
+  // empty / error states
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
   emptyEmoji: { fontSize: 48, marginBottom: 12 },
   emptyTitle: { fontSize: 20, fontWeight: '700', color: '#1A1A2E', marginBottom: 6 },

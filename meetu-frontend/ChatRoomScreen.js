@@ -14,7 +14,7 @@ export default function ChatRoomScreen({ route }) {
   const [loading, setLoading] = useState(true);
   const flatListRef = useRef(null);
 
-  //existing messages
+  // existing messages
   useEffect(() => {
     const fetchMessages = async () => {
       const { data, error } = await supabase
@@ -57,7 +57,7 @@ export default function ChatRoomScreen({ route }) {
     };
   }, [conversationId]);
 
-  //Send messages
+  // user send messages
   const sendMessage = async () => {
     const trimmed = text.trim();
     if (!trimmed) return;

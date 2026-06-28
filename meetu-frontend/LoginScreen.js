@@ -4,7 +4,6 @@ import { supabase } from './supabase';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 
-// Required for expo-auth-session to work on mobile — closes the browser after login
 WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen({ onLoginSuccess }) {
@@ -12,7 +11,7 @@ export default function LoginScreen({ onLoginSuccess }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // handle user Login
+  // handle user login
   const handleLogin = async () => {
     if (!email.trim()) {
       Alert.alert('Login Error', 'Please enter your email.');
@@ -30,14 +29,14 @@ export default function LoginScreen({ onLoginSuccess }) {
     if (error) {
       Alert.alert('Login Error', error.message);
     } else {
-      // passes the userId directly from the login response — most reliable source
+      // passes the userId directly from the login response (this is the most reliable, prev was using token which prone to bugs)
       onLoginSuccess(data.user.id);
     }
   };
 
-  // Handle User Sign Up
+  // user sign up handling
   const handleSignUp = async () => {
-    // Validate fields before calling Supabase
+    // validate fields before calling supabase
     if (!email.trim()) {
       Alert.alert('Sign Up Error', 'Please enter your email.');
       return;
@@ -62,13 +61,15 @@ export default function LoginScreen({ onLoginSuccess }) {
     }
   };
 
-  // Handle Google Sign-In
-  // This opens a browser popup where the user logs in with their Google account.
-  // Google redirects back to Supabase, which gives us a session.
+  // google sign in
+  
+  // note that this is quite buggy and there is often a navigation error.. need to fix in m3
+  // opens a browser popup where the user logs in with their google account
+  // google redirects back to supabase and then gives us a session
   const handleGoogleSignIn = async () => {
     setLoading(true);
     try {
-      // Hardcode the Expo proxy redirect URL — avoids localhost issues on physical devices
+      // tried to haardcode the Expo proxy redirect URL to avoid localhost issues on physical devices but this is not working either :(
       const redirectUrl = 'https://auth.expo.io/@luanne67/meetu-frontend';
 
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -81,21 +82,21 @@ export default function LoginScreen({ onLoginSuccess }) {
 
       if (error) throw error;
 
-      // Open the Google login page in a browser
+      // open the Google login page in a browser
       console.log('Opening URL:', data.url);
       console.log('Redirect URL:', redirectUrl);
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
 
       console.log('Auth result:', JSON.stringify(result));
       if (result.type === 'success') {
-        // Extract the session tokens from the redirect URL
+        // extract the session tokens from the redirect URL
         const url = result.url;
         const params = new URLSearchParams(url.split('#')[1]);
         const accessToken = params.get('access_token');
         const refreshToken = params.get('refresh_token');
 
         if (accessToken) {
-          // Set the session in Supabase using the tokens from Google
+          // set the session in supabase using the tokens from Google
           const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
