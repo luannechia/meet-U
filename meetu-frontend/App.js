@@ -17,6 +17,7 @@ import MatchScreen from './MatchScreen';
 import ChatsScreen from './ChatsScreen';
 import ChatRoomScreen from './ChatRoomScreen';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
 
@@ -387,6 +388,7 @@ function MapScreen({ userId, navigation }) {
 // used for navigation within the navigation taskbar
 function MainTabs({ route }) {
   const userId = route.params?.userId;
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -396,8 +398,9 @@ function MainTabs({ route }) {
         tabBarStyle: {
           backgroundColor: '#fff',
           borderTopColor: '#EEE',
-          height: 60,
-          paddingBottom: 8,
+          height: 60 + insets.bottom,
+          paddingBottom: insets.bottom + 8,
+          paddingTop: 8,
         },
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         tabBarIcon: ({ color, size }) => {
@@ -454,18 +457,20 @@ function LoginScreenWrapper({ navigation }) {
 
 export default function App() {
   return (
-    <NavigationContainer>
-      <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Login" component={LoginScreenWrapper} />
-        <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
-        <Stack.Screen name="MainTabs" component={MainTabs} />
-        <Stack.Screen
-          name="ChatRoom"
-          component={ChatRoomScreen}
-          options={({ route }) => ({ title: route.params.otherUserName, headerShown: true })}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
+    <SafeAreaProvider>
+      <NavigationContainer>
+        <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Login" component={LoginScreenWrapper} />
+          <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+          <Stack.Screen name="MainTabs" component={MainTabs} />
+          <Stack.Screen
+            name="ChatRoom"
+            component={ChatRoomScreen}
+            options={({ route }) => ({ title: route.params.otherUserName, headerShown: true })}
+          />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </SafeAreaProvider>
   );
 }
 
