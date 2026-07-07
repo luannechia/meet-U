@@ -16,6 +16,7 @@ import ProfileScreen from './ProfileScreen';
 import MatchScreen from './MatchScreen';
 import ChatsScreen from './ChatsScreen';
 import ChatRoomScreen from './ChatRoomScreen';
+import { Ionicons } from '@expo/vector-icons';
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
 
@@ -388,7 +389,7 @@ function MainTabs({ route }) {
   const userId = route.params?.userId;
   return (
     <Tab.Navigator
-      screenOptions={{
+      screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: '#0066FF',
         tabBarInactiveTintColor: '#999',
@@ -399,19 +400,37 @@ function MainTabs({ route }) {
           paddingBottom: 8,
         },
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-      }}
+        tabBarIcon: ({ color, size }) => {
+          let iconName;
+          switch (route.name) {
+            case 'Map':
+              iconName = 'map-outline';
+              break;
+            case 'Profile':
+              iconName = 'person-circle-outline';
+              break;
+            case 'Match':
+              iconName = 'heart-outline';
+              break;
+            case 'Chats':
+              iconName = 'chatbox-outline';
+              break;
+          }
+          return <Ionicons name={iconName} size={size} color={color} />;
+        },
+      })}
     >
       <Tab.Screen name="Map" options={{ tabBarLabel: 'Map' }}>
         {(props) => <MapScreen {...props} userId={userId} />}
-      </Tab.Screen>
-      <Tab.Screen name="Profile" options={{ tabBarLabel: 'Profile' }}>
-        {() => <ProfileScreen userId={userId} />}
       </Tab.Screen>
       <Tab.Screen name="Match" options={{ tabBarLabel: 'Match' }}>
         {(props) => <MatchScreen {...props} userId={userId} />}
       </Tab.Screen>
       <Tab.Screen name="Chats" options={{ tabBarLabel: 'Chats' }}>
         {(props) => <ChatsScreen {...props} userId={userId} />}
+      </Tab.Screen>
+      <Tab.Screen name="Profile" options={{ tabBarLabel: 'Profile' }}>
+        {() => <ProfileScreen userId={userId} />}
       </Tab.Screen>
     </Tab.Navigator>
   );
