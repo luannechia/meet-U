@@ -10,6 +10,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import MapView, { Marker, Circle } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import LoginScreen from './LoginScreen';
 import ProfileSetupScreen from './ProfileSetupScreen';
 import ProfileScreen from './ProfileScreen';
@@ -45,6 +46,9 @@ function MapScreen({ userId, navigation }) {
   const [newDescription, setNewDescription] = useState('');
   const [newMaxPax, setNewMaxPax] = useState('');
   const [newIsPrivate, setNewIsPrivate] = useState(false);
+  const [newEventTime, setNewEventTime] = useState(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
 
   // pin detail modal state
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -79,6 +83,7 @@ function MapScreen({ userId, navigation }) {
     setNewDescription('');
     setNewMaxPax('');
     setNewIsPrivate(false);
+    setNewEventTime(new Date());
     setCreateModalVisible(true);
   };
 
@@ -91,6 +96,10 @@ function MapScreen({ userId, navigation }) {
     const pax = parseInt(newMaxPax);
     if (!pax || pax < 1) {
       Alert.alert("Error", "Please enter a valid number of spots.");
+      return;
+    }
+    if (newEventTime < new Date()) {
+      Alert.alert("Error", "Event time can't be in the past.");
       return;
     }
 
@@ -106,6 +115,7 @@ function MapScreen({ userId, navigation }) {
         description: newDescription.trim() || null,
         maxPax: pax,
         isPrivate: newIsPrivate,
+        eventTime: newEventTime.toISOString(),
       });
       setPins(prev => [...prev, response.data]);
     } catch (error) {
@@ -272,6 +282,52 @@ function MapScreen({ userId, navigation }) {
               />
             </View>
 
+            <Text style={styles.fieldLabel}>When</Text>
+            <View style={styles.btnRow}>
+              <TouchableOpacity style={styles.dateTimeBtn} onPress={() => setShowDatePicker(true)}>
+                <Text style={styles.dateTimeBtnText}>
+                  {newEventTime.toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.dateTimeBtn} onPress={() => setShowTimePicker(true)}>
+                <Text style={styles.dateTimeBtnText}>
+                  {newEventTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {showDatePicker && (
+              <DateTimePicker
+                value={newEventTime}
+                mode="date"
+                display="default"
+                minimumDate={new Date()}
+                onChange={(event, selectedDate) => {
+                  setShowDatePicker(false);
+                  if (selectedDate) {
+                    const updated = new Date(newEventTime);
+                    updated.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate());
+                    setNewEventTime(updated);
+                  }
+                }}
+              />
+            )}
+            {showTimePicker && (
+              <DateTimePicker
+                value={newEventTime}
+                mode="time"
+                display="default"
+                onChange={(event, selectedTime) => {
+                  setShowTimePicker(false);
+                  if (selectedTime) {
+                    const updated = new Date(newEventTime);
+                    updated.setHours(selectedTime.getHours(), selectedTime.getMinutes());
+                    setNewEventTime(updated);
+                  }
+                }}
+              />
+            )}
+
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateModalVisible(false)}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -307,6 +363,14 @@ function MapScreen({ userId, navigation }) {
 
                 {selectedPin.description ? (
                   <Text style={styles.detailDescription}>{selectedPin.description}</Text>
+                ) : null}
+
+                {selectedPin.eventTime ? (
+                  <Text style={styles.detailEventTime}>
+                    📅 {new Date(selectedPin.eventTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                    {'  '}
+                    🕒 {new Date(selectedPin.eventTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </Text>
                 ) : null}
 
                 <Text style={styles.detailSpots}>
@@ -511,11 +575,17 @@ const styles = StyleSheet.create({
 
   toggleRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginBottom: 20, marginTop: 4,
+    marginBottom: 12, marginTop: 4,
   },
   toggleSub: { fontSize: 12, color: '#999', marginTop: 2 },
 
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  dateTimeBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#F0F0F0', alignItems: 'center',
+  },
+  dateTimeBtnText: { color: '#333', fontWeight: '600', fontSize: 14 },
+
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4, marginBottom: 12 },
   cancelBtn: {
     flex: 1, paddingVertical: 12, borderRadius: 10,
     backgroundColor: '#F0F0F0', alignItems: 'center',
@@ -541,6 +611,7 @@ const styles = StyleSheet.create({
   },
   privateBadgeText: { fontSize: 11, color: '#856404', fontWeight: '600' },
   detailDescription: { fontSize: 14, color: '#555', marginBottom: 12, lineHeight: 20 },
+  detailEventTime: { fontSize: 13, fontWeight: '600', color: '#555', marginBottom: 8 },
   detailSpots: { fontSize: 13, fontWeight: '600', color: '#0066FF', marginBottom: 8 },
   attendeeDots: { flexDirection: 'row', gap: 6, marginBottom: 20 },
   dot: { width: 12, height: 12, borderRadius: 6 },

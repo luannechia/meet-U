@@ -12,17 +12,18 @@ generator client {
 }
 
 model Event {
-  id              Int      @id @default(autoincrement())
+  id              Int       @id @default(autoincrement())
   title           String
   latitude        Float
   longitude       Float
   userId          String?
   description     String?
-  maxPax          Int      @default(1)
-  isPrivate       Boolean  @default(false)
-  attendees       String[] @default([])
-  pendingRequests String[] @default([])
-  createdAt       DateTime @default(now())
+  maxPax          Int       @default(1)
+  isPrivate       Boolean   @default(false)
+  attendees       String[]  @default([])
+  pendingRequests String[]  @default([])
+  eventTime       DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now())
 }
 
 model Profile {

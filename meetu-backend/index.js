@@ -35,7 +35,7 @@ app.get('/api/pins', async (req, res) => {
 
 // POST: save a new pin to the database
 app.post('/api/pins', async (req, res) => {
-  const { title, latitude, longitude, userId, description, maxPax, isPrivate } = req.body;
+  const { title, latitude, longitude, userId, description, maxPax, isPrivate, eventTime } = req.body;
 
   if (!title || !latitude || !longitude || !userId) {
     return res.status(400).json({ error: "Missing required fields: title, latitude, longitude, userId" });
@@ -50,6 +50,7 @@ app.post('/api/pins', async (req, res) => {
         isPrivate: isPrivate || false,
         attendees: [userId],
         pendingRequests: [],
+        eventTime: eventTime ? new Date(eventTime) : null,
       },
     });
     res.status(201).json(newEvent);
