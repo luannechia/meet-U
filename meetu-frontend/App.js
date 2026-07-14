@@ -21,9 +21,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
+import { supabase } from './supabase';
 
 // links to backend api
 const BACKEND_URL = `${BASE_URL}/api/pins`;
+
+// attaches the caller's verified Supabase session token so the backend can
+// authenticate the request instead of trusting a client-supplied userId
+const authHeaders = async () => {
+  const { data: { session } } = await supabase.auth.getSession();
+  return { Authorization: `Bearer ${session?.access_token}` };
+};
 
 const MOCK_PINS = [
   { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group", description: null, maxPax: 4, isPrivate: false, attendees: [], pendingRequests: [] },
@@ -66,7 +74,7 @@ function MapScreen({ userId, navigation }) {
       }
 
       try {
-        const response = await axios.get(BACKEND_URL);
+        const response = await axios.get(BACKEND_URL, { headers: await authHeaders() });
         setPins(response.data.length > 0 ? response.data : MOCK_PINS);
       } catch (error) {
         console.log("Backend not active yet. Defaulting to local M1 Mock Pins.");
@@ -111,12 +119,11 @@ function MapScreen({ userId, navigation }) {
         title: newTitle.trim(),
         latitude: selectedCoordinate.latitude,
         longitude: selectedCoordinate.longitude,
-        userId: currentUserId,
         description: newDescription.trim() || null,
         maxPax: pax,
         isPrivate: newIsPrivate,
         eventTime: newEventTime.toISOString(),
-      });
+      }, { headers: await authHeaders() });
       setPins(prev => [...prev, response.data]);
     } catch (error) {
       console.error("Failed to save pin:", error);
@@ -133,8 +140,8 @@ function MapScreen({ userId, navigation }) {
   const handleJoin = async () => {
     if (!selectedPin) return;
     try {
-      const response = await axios.post(`${BACKEND_URL}/${selectedPin.id}/join`, {
-        userId: currentUserId,
+      const response = await axios.post(`${BACKEND_URL}/${selectedPin.id}/join`, {}, {
+        headers: await authHeaders(),
       });
       const { status, event } = response.data;
       // Update pin in local state
@@ -156,7 +163,7 @@ function MapScreen({ userId, navigation }) {
     setDetailModalVisible(false);
     try {
       await axios.delete(`${BACKEND_URL}/${selectedPin.id}`, {
-        data: { userId: currentUserId },
+        headers: await authHeaders(),
       });
       setPins(prev => prev.filter(p => p.id !== selectedPin.id));
       Alert.alert("Deleted", "Your pin has been removed.");
@@ -167,10 +174,12 @@ function MapScreen({ userId, navigation }) {
   };
 
   // these are used for owner can delete pin logic as well as join logic for events
-  const isOwner = selectedPin?.userId === currentUserId;
-  const hasJoined = selectedPin?.attendees?.includes(currentUserId);
-  const hasPending = selectedPin?.pendingRequests?.includes(currentUserId);
-  const spotsLeft = selectedPin ? selectedPin.maxPax - (selectedPin.attendees?.length ?? 0) : 0;
+  // (isHost/hasJoined/hasPending/spotsLeft are computed server-side, since the raw
+  // attendees/pendingRequests lists are only sent back to the pin's host)
+  const isOwner = selectedPin?.isHost ?? false;
+  const hasJoined = selectedPin?.hasJoined ?? false;
+  const hasPending = selectedPin?.hasPending ?? false;
+  const spotsLeft = selectedPin?.spotsLeft ?? 0;
 
   if (loading) {
     return (
@@ -213,7 +222,7 @@ function MapScreen({ userId, navigation }) {
                 ? 'Demo pin'
                 : pin.userId === currentUserId
                 ? 'Your event — tap for details'
-                : `${pin.maxPax - (pin.attendees?.length ?? 0)} spot(s) left`
+                : `${pin.spotsLeft} spot(s) left`
             }
             pinColor={
               pin.id.toString().startsWith('mock')
@@ -361,17 +370,25 @@ function MapScreen({ userId, navigation }) {
                   )}
                 </View>
 
-                {selectedPin.description ? (
-                  <Text style={styles.detailDescription}>{selectedPin.description}</Text>
-                ) : null}
-
-                {selectedPin.eventTime ? (
-                  <Text style={styles.detailEventTime}>
-                    📅 {new Date(selectedPin.eventTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                    {'  '}
-                    🕒 {new Date(selectedPin.eventTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {selectedPin.isRestricted ? (
+                  <Text style={styles.restrictedNotice}>
+                    This pin is private, details are revealed upon the host admitting you as an attendee.
                   </Text>
-                ) : null}
+                ) : (
+                  <>
+                    {selectedPin.description ? (
+                      <Text style={styles.detailDescription}>{selectedPin.description}</Text>
+                    ) : null}
+
+                    {selectedPin.eventTime ? (
+                      <Text style={styles.detailEventTime}>
+                        📅 {new Date(selectedPin.eventTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        {'  '}
+                        🕒 {new Date(selectedPin.eventTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
 
                 <Text style={styles.detailSpots}>
                   {spotsLeft > 0 ? `${spotsLeft} spot(s) left of ${selectedPin.maxPax}` : 'Event is full'}
@@ -384,7 +401,7 @@ function MapScreen({ userId, navigation }) {
                       key={i}
                       style={[
                         styles.dot,
-                        i < (selectedPin.attendees?.length ?? 0) ? styles.dotFilled : styles.dotEmpty,
+                        i < (selectedPin.attendeeCount ?? 0) ? styles.dotFilled : styles.dotEmpty,
                       ]}
                     />
                   ))}
@@ -611,6 +628,10 @@ const styles = StyleSheet.create({
   },
   privateBadgeText: { fontSize: 11, color: '#856404', fontWeight: '600' },
   detailDescription: { fontSize: 14, color: '#555', marginBottom: 12, lineHeight: 20 },
+  restrictedNotice: {
+    fontSize: 13, color: '#856404', backgroundColor: '#FFF3CD',
+    borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 18, fontStyle: 'italic',
+  },
   detailEventTime: { fontSize: 13, fontWeight: '600', color: '#555', marginBottom: 8 },
   detailSpots: { fontSize: 13, fontWeight: '600', color: '#0066FF', marginBottom: 8 },
   attendeeDots: { flexDirection: 'row', gap: 6, marginBottom: 20 },
