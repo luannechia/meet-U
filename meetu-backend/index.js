@@ -16,17 +16,60 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 const { score } = require('./matching');
+const requireAuth = require('./authMiddleware');
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-// GET: fetch all pins from the database
+// every /api/pins* route requires a valid Supabase session; req.user.id is the
+// server-verified identity of the caller (never trust a userId from the client)
+app.use('/api/pins', requireAuth);
+
+// shapes a pin for a specific viewer: hides description/eventTime for private
+// events the viewer hasn't been admitted to, and only exposes the raw
+// attendees/pendingRequests lists to the host (everyone else gets counts/flags)
+function serializeEvent(event, viewerId) {
+  const isHost = viewerId != null && event.userId === viewerId;
+  const hasJoined = viewerId != null && event.attendees.includes(viewerId);
+  const hasPending = viewerId != null && event.pendingRequests.includes(viewerId);
+  const isRestricted = event.isPrivate && !isHost && !hasJoined;
+
+  const serialized = {
+    id: event.id,
+    title: event.title,
+    latitude: event.latitude,
+    longitude: event.longitude,
+    userId: event.userId,
+    isPrivate: event.isPrivate,
+    maxPax: event.maxPax,
+    createdAt: event.createdAt,
+    attendeeCount: event.attendees.length,
+    spotsLeft: event.maxPax - event.attendees.length,
+    isHost,
+    hasJoined,
+    hasPending,
+    isRestricted,
+    description: isRestricted ? null : event.description,
+    eventTime: isRestricted ? null : event.eventTime,
+  };
+
+  if (isHost) {
+    serialized.attendees = event.attendees;
+    serialized.pendingRequests = event.pendingRequests;
+  }
+
+  return serialized;
+}
+
+// GET: fetch all pins from the database, redacted per viewer (the caller's
+// verified session, not a client-supplied field)
 app.get('/api/pins', async (req, res) => {
+  const viewerId = req.user.id;
   try {
     const events = await prisma.event.findMany();
-    res.json(events);
+    res.json(events.map(event => serializeEvent(event, viewerId)));
   } catch (error) {
     console.error("Database query error:", error);
     res.status(500).json({ error: "Failed to fetch pins from database" });
@@ -35,10 +78,11 @@ app.get('/api/pins', async (req, res) => {
 
 // POST: save a new pin to the database
 app.post('/api/pins', async (req, res) => {
-  const { title, latitude, longitude, userId, description, maxPax, isPrivate, eventTime } = req.body;
+  const userId = req.user.id;
+  const { title, latitude, longitude, description, maxPax, isPrivate, eventTime } = req.body;
 
-  if (!title || !latitude || !longitude || !userId) {
-    return res.status(400).json({ error: "Missing required fields: title, latitude, longitude, userId" });
+  if (!title || !latitude || !longitude) {
+    return res.status(400).json({ error: "Missing required fields: title, latitude, longitude" });
   }
 
   try {
@@ -53,7 +97,7 @@ app.post('/api/pins', async (req, res) => {
         eventTime: eventTime ? new Date(eventTime) : null,
       },
     });
-    res.status(201).json(newEvent);
+    res.status(201).json(serializeEvent(newEvent, userId));
   } catch (error) {
     console.error("Failed to create pin:", error);
     res.status(500).json({ error: "Failed to save pin to database" });
@@ -63,9 +107,7 @@ app.post('/api/pins', async (req, res) => {
 // join: join a public event or request to join a private one
 app.post('/api/pins/:id/join', async (req, res) => {
   const pinId = parseInt(req.params.id);
-  const { userId } = req.body;
-
-  if (!userId) return res.status(400).json({ error: "Missing userId" });
+  const userId = req.user.id;
 
   try {
     const event = await prisma.event.findUnique({ where: { id: pinId } });
@@ -83,13 +125,13 @@ app.post('/api/pins/:id/join', async (req, res) => {
         where: { id: pinId },
         data: { pendingRequests: { push: userId } },
       });
-      return res.json({ status: 'pending', event: updated });
+      return res.json({ status: 'pending', event: serializeEvent(updated, userId) });
     } else {
       const updated = await prisma.event.update({
         where: { id: pinId },
         data: { attendees: { push: userId } },
       });
-      return res.json({ status: 'joined', event: updated });
+      return res.json({ status: 'joined', event: serializeEvent(updated, userId) });
     }
   } catch (error) {
     console.error("Failed to join pin:", error);
@@ -100,9 +142,10 @@ app.post('/api/pins/:id/join', async (req, res) => {
 // approve: host approves a pending join request
 app.post('/api/pins/:id/approve', async (req, res) => {
   const pinId = parseInt(req.params.id);
-  const { hostId, requesterId } = req.body;
+  const hostId = req.user.id;
+  const { requesterId } = req.body;
 
-  if (!hostId || !requesterId) return res.status(400).json({ error: "Missing hostId or requesterId" });
+  if (!requesterId) return res.status(400).json({ error: "Missing requesterId" });
 
   try {
     const event = await prisma.event.findUnique({ where: { id: pinId } });
@@ -117,7 +160,7 @@ app.post('/api/pins/:id/approve', async (req, res) => {
         attendees: { push: requesterId },
       },
     });
-    res.json(updated);
+    res.json(serializeEvent(updated, hostId));
   } catch (error) {
     console.error("Failed to approve request:", error);
     res.status(500).json({ error: "Failed to approve request" });
@@ -127,9 +170,10 @@ app.post('/api/pins/:id/approve', async (req, res) => {
 // deny: host denies a pending join request
 app.post('/api/pins/:id/deny', async (req, res) => {
   const pinId = parseInt(req.params.id);
-  const { hostId, requesterId } = req.body;
+  const hostId = req.user.id;
+  const { requesterId } = req.body;
 
-  if (!hostId || !requesterId) return res.status(400).json({ error: "Missing hostId or requesterId" });
+  if (!requesterId) return res.status(400).json({ error: "Missing requesterId" });
 
   try {
     const event = await prisma.event.findUnique({ where: { id: pinId } });
@@ -140,7 +184,7 @@ app.post('/api/pins/:id/deny', async (req, res) => {
       where: { id: pinId },
       data: { pendingRequests: event.pendingRequests.filter(id => id !== requesterId) },
     });
-    res.json(updated);
+    res.json(serializeEvent(updated, hostId));
   } catch (error) {
     console.error("Failed to deny request:", error);
     res.status(500).json({ error: "Failed to deny request" });
@@ -148,14 +192,9 @@ app.post('/api/pins/:id/deny', async (req, res) => {
 });
 
 // DELETE: delete a pin, only if it belongs to the requesting user
-// expects: { userId } in the request body
 app.delete('/api/pins/:id', async (req, res) => {
   const pinId = parseInt(req.params.id); // pin ID comes from the URL e.g. /api/pins/5
-  const { userId } = req.body;
-
-  if (!userId) {
-    return res.status(400).json({ error: "Missing userId" });
-  }
+  const userId = req.user.id;
 
   try {
     // find the pin and check it exists
