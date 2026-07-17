@@ -7,7 +7,7 @@ import {
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import MapView, { Marker, Circle } from 'react-native-maps';
+import MapView, { Marker, Circle, Callout } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -22,6 +22,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
 import { supabase } from './supabase';
+import { EVENT_TAGS, getTagInfo } from './eventTags';
 
 // links to backend api
 const BACKEND_URL = `${BASE_URL}/api/pins`;
@@ -31,6 +32,17 @@ const BACKEND_URL = `${BASE_URL}/api/pins`;
 const authHeaders = async () => {
   const { data: { session } } = await supabase.auth.getSession();
   return { Authorization: `Bearer ${session?.access_token}` };
+};
+
+// turns a future timestamp into a short "Xh Ym left" style countdown string
+const formatCountdown = (expiresAtIso, nowMs) => {
+  if (!expiresAtIso) return null;
+  const msLeft = new Date(expiresAtIso).getTime() - nowMs;
+  if (msLeft <= 0) return 'Expired';
+  const totalMinutes = Math.floor(msLeft / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${minutes}m left` : `${minutes}m left`;
 };
 
 const MOCK_PINS = [
@@ -54,6 +66,7 @@ function MapScreen({ userId, navigation }) {
   const [newDescription, setNewDescription] = useState('');
   const [newMaxPax, setNewMaxPax] = useState('');
   const [newIsPrivate, setNewIsPrivate] = useState(false);
+  const [newTag, setNewTag] = useState(EVENT_TAGS[0].id);
   const [newEventTime, setNewEventTime] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
@@ -61,6 +74,13 @@ function MapScreen({ userId, navigation }) {
   // pin detail modal state
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [selectedPin, setSelectedPin] = useState(null);
+
+  // ticks once a minute so the "expires in Xh Ym" countdown stays live while the app is open
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   // try block to handle backend errors
   useEffect(() => {
@@ -91,6 +111,7 @@ function MapScreen({ userId, navigation }) {
     setNewDescription('');
     setNewMaxPax('');
     setNewIsPrivate(false);
+    setNewTag(EVENT_TAGS[0].id);
     setNewEventTime(new Date());
     setCreateModalVisible(true);
   };
@@ -122,6 +143,7 @@ function MapScreen({ userId, navigation }) {
         description: newDescription.trim() || null,
         maxPax: pax,
         isPrivate: newIsPrivate,
+        tag: newTag,
         eventTime: newEventTime.toISOString(),
       }, { headers: await authHeaders() });
       setPins(prev => [...prev, response.data]);
@@ -212,28 +234,46 @@ function MapScreen({ userId, navigation }) {
             fillColor="rgba(0, 102, 255, 0.1)"
           />
         )}
-        {pins.map(pin => (
-          <Marker
-            key={pin.id}
-            coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
-            title={pin.title}
-            description={
-              pin.id.toString().startsWith('mock')
-                ? 'Demo pin'
-                : pin.userId === currentUserId
-                ? 'Your event — tap for details'
-                : `${pin.spotsLeft} spot(s) left`
-            }
-            pinColor={
-              pin.id.toString().startsWith('mock')
-                ? 'orange'
-                : pin.userId === currentUserId
-                ? 'green'
-                : 'red'
-            }
-            onCalloutPress={() => handleMarkerPress(pin)}
-          />
-        ))}
+        {pins.map(pin => {
+          // mock pins have no real tag/ownership data, so they keep the plain default marker
+          if (pin.id.toString().startsWith('mock')) {
+            return (
+              <Marker
+                key={pin.id}
+                coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
+                title={pin.title}
+                description="Demo pin"
+                pinColor="orange"
+              />
+            );
+          }
+
+          const tagInfo = getTagInfo(pin.tag);
+          const isMine = pin.userId === currentUserId;
+
+          return (
+            <Marker
+              key={pin.id}
+              coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
+            >
+              {/* fill colour = event category, border colour = ownership, so both are readable at a glance */}
+              <View style={[styles.markerDot, { backgroundColor: tagInfo.bg, borderColor: isMine ? '#34C759' : '#0066FF' }]}>
+                <View style={[styles.markerDotCore, { backgroundColor: tagInfo.color }]} />
+              </View>
+              <Callout onPress={() => handleMarkerPress(pin)}>
+                <View style={styles.calloutBox}>
+                  <Text style={styles.calloutTitle} numberOfLines={1}>{pin.title}</Text>
+                  <View style={[styles.calloutTagPill, { backgroundColor: tagInfo.bg }]}>
+                    <Text style={[styles.calloutTagText, { color: tagInfo.color }]}>{tagInfo.label}</Text>
+                  </View>
+                  <Text style={styles.calloutSub}>
+                    {isMine ? 'Your event — tap for details' : `${pin.spotsLeft} spot(s) left`}
+                  </Text>
+                </View>
+              </Callout>
+            </Marker>
+          );
+        })}
       </MapView>
 
       {/* create pin modal */}
@@ -267,6 +307,26 @@ function MapScreen({ userId, navigation }) {
               multiline
             />
             <Text style={styles.charCount}>{newDescription.length}/200</Text>
+
+            <Text style={styles.fieldLabel}>Event type</Text>
+            <View style={styles.tagPickerRow}>
+              {EVENT_TAGS.map(tag => {
+                const selected = newTag === tag.id;
+                return (
+                  <TouchableOpacity
+                    key={tag.id}
+                    style={[
+                      styles.tagChip,
+                      { borderColor: tag.color, backgroundColor: selected ? tag.bg : '#fff' },
+                    ]}
+                    onPress={() => setNewTag(tag.id)}
+                  >
+                    <View style={[styles.tagChipDot, { backgroundColor: tag.color }]} />
+                    <Text style={[styles.tagChipText, { color: tag.color }]}>{tag.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             <Text style={styles.fieldLabel}>Number of spots</Text>
             <TextInput
@@ -362,7 +422,12 @@ function MapScreen({ userId, navigation }) {
             {selectedPin && (
               <>
                 <View style={styles.detailHeader}>
-                  <Text style={styles.modalTitle}>{selectedPin.title}</Text>
+                  <Text style={[styles.modalTitle, styles.detailTitleText]}>{selectedPin.title}</Text>
+                  <View style={[styles.tagPill, { backgroundColor: getTagInfo(selectedPin.tag).bg }]}>
+                    <Text style={[styles.tagPillText, { color: getTagInfo(selectedPin.tag).color }]}>
+                      {getTagInfo(selectedPin.tag).label}
+                    </Text>
+                  </View>
                   {selectedPin.isPrivate && (
                     <View style={styles.privateBadge}>
                       <Text style={styles.privateBadgeText}>Private</Text>
@@ -386,6 +451,13 @@ function MapScreen({ userId, navigation }) {
                         {'  '}
                         🕒 {new Date(selectedPin.eventTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </Text>
+                    ) : null}
+
+                    {selectedPin.expiresAt ? (
+                      <View style={styles.timerRow}>
+                        <Ionicons name="time-outline" size={13} color="#888" />
+                        <Text style={styles.timerText}>{formatCountdown(selectedPin.expiresAt, now)}</Text>
+                      </View>
                     ) : null}
                   </>
                 )}
@@ -622,7 +694,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF3B30', alignItems: 'center',
   },
 
-  detailHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  detailHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 8 },
+  detailTitleText: { marginBottom: 0, flexShrink: 1 },
   privateBadge: {
     backgroundColor: '#FFF3CD', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2,
   },
@@ -633,9 +706,37 @@ const styles = StyleSheet.create({
     borderRadius: 8, padding: 10, marginBottom: 12, lineHeight: 18, fontStyle: 'italic',
   },
   detailEventTime: { fontSize: 13, fontWeight: '600', color: '#555', marginBottom: 8 },
+  timerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
+  timerText: { fontSize: 12, color: '#888', fontWeight: '600' },
   detailSpots: { fontSize: 13, fontWeight: '600', color: '#0066FF', marginBottom: 8 },
   attendeeDots: { flexDirection: 'row', gap: 6, marginBottom: 20 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   dotFilled: { backgroundColor: '#0066FF' },
   dotEmpty: { backgroundColor: '#DDD' },
+
+  // colour-coded event category pill, shown in the detail modal header
+  tagPill: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
+  tagPillText: { fontSize: 11, fontWeight: '600' },
+
+  // same category picker chips used in the create-pin form
+  tagPickerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  tagChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1.5,
+  },
+  tagChipDot: { width: 8, height: 8, borderRadius: 4 },
+  tagChipText: { fontSize: 12, fontWeight: '600' },
+
+  // custom map marker: outer ring = ownership, inner dot = event category
+  markerDot: {
+    width: 26, height: 26, borderRadius: 13, borderWidth: 3,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff',
+  },
+  markerDotCore: { width: 12, height: 12, borderRadius: 6 },
+
+  calloutBox: { minWidth: 140, maxWidth: 200, padding: 4, gap: 4 },
+  calloutTitle: { fontSize: 14, fontWeight: '700', color: '#1A1A2E' },
+  calloutTagPill: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  calloutTagText: { fontSize: 10, fontWeight: '600' },
+  calloutSub: { fontSize: 12, color: '#666' },
 });

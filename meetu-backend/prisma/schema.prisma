@@ -23,6 +23,11 @@ model Event {
   attendees       String[]  @default([])
   pendingRequests String[]  @default([])
   eventTime       DateTime? @db.Timestamptz(6)
+  // category for the pin picker/badge — valid values live in eventTags.js on both frontend and backend
+  tag             String    @default("social")
+  // when the pin should stop showing up and eventually get cleaned up; computed
+  // from eventTime at creation time (see EVENT_LIFESPAN_HOURS in index.js)
+  expiresAt       DateTime? @db.Timestamptz(6)
   createdAt       DateTime  @default(now())
 }
 
@@ -47,4 +52,30 @@ model Profile {
   lookingFor   String?               // group size: "1", "3", "4", "5+"
 
   createdAt    DateTime @default(now())
+}
+
+// these two tables already exist in the live DB (created directly via
+// Supabase for the chat feature) but were never added here — pulled in
+// via `prisma db pull` so `prisma db push` stops seeing them as "unknown"
+// and trying to drop them
+model conversations {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user1_id   String     @db.Uuid
+  user2_id   String     @db.Uuid
+  pin_id     Int?
+  created_at DateTime?  @default(now()) @db.Timestamptz(6)
+  messages   messages[]
+
+  @@unique([user1_id, user2_id])
+}
+
+model messages {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversation_id String        @db.Uuid
+  sender_id       String        @db.Uuid
+  content         String
+  created_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  conversations   conversations @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([conversation_id, created_at])
 }

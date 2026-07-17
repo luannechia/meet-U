@@ -17,6 +17,7 @@ const prisma = new PrismaClient({ adapter });
 
 const { score } = require('./matching');
 const requireAuth = require('./authMiddleware');
+const { VALID_TAGS, DEFAULT_TAG } = require('./eventTags');
 
 const app = express();
 
@@ -27,9 +28,16 @@ app.use(express.json());
 // server-verified identity of the caller (never trust a userId from the client)
 app.use('/api/pins', requireAuth);
 
-// shapes a pin for a specific viewer: hides description/eventTime for private
-// events the viewer hasn't been admitted to, and only exposes the raw
-// attendees/pendingRequests lists to the host (everyone else gets counts/flags)
+// how long a pin stays alive after its scheduled eventTime before it's treated
+// as expired and hidden from GET /api/pins (rows are kept, not deleted — a
+// future post/profile feature may still want to reference an expired event)
+const EVENT_LIFESPAN_HOURS = 3;
+
+// shapes a pin for a specific viewer: hides description/eventTime/expiresAt for
+// private events the viewer hasn't been admitted to (expiresAt is derived from
+// eventTime, so it has to be redacted too or it leaks the hidden eventTime),
+// and only exposes the raw attendees/pendingRequests lists to the host
+// (everyone else gets counts/flags)
 function serializeEvent(event, viewerId) {
   const isHost = viewerId != null && event.userId === viewerId;
   const hasJoined = viewerId != null && event.attendees.includes(viewerId);
@@ -44,6 +52,7 @@ function serializeEvent(event, viewerId) {
     userId: event.userId,
     isPrivate: event.isPrivate,
     maxPax: event.maxPax,
+    tag: event.tag,
     createdAt: event.createdAt,
     attendeeCount: event.attendees.length,
     spotsLeft: event.maxPax - event.attendees.length,
@@ -53,6 +62,7 @@ function serializeEvent(event, viewerId) {
     isRestricted,
     description: isRestricted ? null : event.description,
     eventTime: isRestricted ? null : event.eventTime,
+    expiresAt: isRestricted ? null : event.expiresAt,
   };
 
   if (isHost) {
@@ -63,12 +73,16 @@ function serializeEvent(event, viewerId) {
   return serialized;
 }
 
-// GET: fetch all pins from the database, redacted per viewer (the caller's
-// verified session, not a client-supplied field)
+// GET: fetch all non-expired pins, redacted per viewer (the caller's verified
+// session, not a client-supplied field)
 app.get('/api/pins', async (req, res) => {
   const viewerId = req.user.id;
   try {
-    const events = await prisma.event.findMany();
+    // pins with no expiresAt (legacy rows from before this column existed)
+    // are treated as never-expiring rather than guessed at
+    const events = await prisma.event.findMany({
+      where: { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    });
     res.json(events.map(event => serializeEvent(event, viewerId)));
   } catch (error) {
     console.error("Database query error:", error);
@@ -79,11 +93,17 @@ app.get('/api/pins', async (req, res) => {
 // POST: save a new pin to the database
 app.post('/api/pins', async (req, res) => {
   const userId = req.user.id;
-  const { title, latitude, longitude, description, maxPax, isPrivate, eventTime } = req.body;
+  const { title, latitude, longitude, description, maxPax, isPrivate, eventTime, tag } = req.body;
 
   if (!title || !latitude || !longitude) {
     return res.status(400).json({ error: "Missing required fields: title, latitude, longitude" });
   }
+
+  const resolvedTag = VALID_TAGS.includes(tag) ? tag : DEFAULT_TAG;
+  const resolvedEventTime = eventTime ? new Date(eventTime) : null;
+  const expiresAt = resolvedEventTime
+    ? new Date(resolvedEventTime.getTime() + EVENT_LIFESPAN_HOURS * 60 * 60 * 1000)
+    : null;
 
   try {
     const newEvent = await prisma.event.create({
@@ -92,9 +112,11 @@ app.post('/api/pins', async (req, res) => {
         description: description || null,
         maxPax: parseInt(maxPax) || 1,
         isPrivate: isPrivate || false,
+        tag: resolvedTag,
         attendees: [userId],
         pendingRequests: [],
-        eventTime: eventTime ? new Date(eventTime) : null,
+        eventTime: resolvedEventTime,
+        expiresAt,
       },
     });
     res.status(201).json(serializeEvent(newEvent, userId));
