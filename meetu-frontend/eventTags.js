@@ -1,6 +1,6 @@
-// single source of truth for pin categories — add, remove, or restyle a tag by
-// editing this list. "color" is the saturated text/border colour, "bg" is the
-// pale fill behind it (used for the picker chips, detail pill, and map dot).
+// single source of truth for pin categories
+// "color" is the saturated text/border colour, "bg" is the
+//  fill behind it (used for the picker chips, detail pill, and map dot).
 // keep the ids in sync with VALID_TAGS in meetu-backend/eventTags.js
 export const EVENT_TAGS = [
   { id: 'studying', label: 'Studying', color: '#3B6FD6', bg: '#E7EEFC' },
@@ -8,6 +8,7 @@ export const EVENT_TAGS = [
   { id: 'cafe', label: 'Cafe & food', color: '#C17A1F', bg: '#FBEEDC' },
   { id: 'sports', label: 'Sports', color: '#D6603B', bg: '#FBE4DC' },
   { id: 'social', label: 'Social', color: '#9451C4', bg: '#F1E7FA' },
+  { id: 'other', label: 'Other', color: '#6B6B6B', bg: '#EFEFEF' },
 ];
 
 // falls back to this if a pin's tag id doesn't match anything above

@@ -9,6 +9,14 @@ const { Pool } = require('pg');
 // creating the raw connection pool using the .env string
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
+// supabase's pooled connections get silently dropped after sitting idle for a
+// while; without this listener, node's default behaviour on an unhandled
+// 'error' event from the pool is to crash the whole process instead of just
+// failing whichever request was using that connection
+pool.on('error', (err) => {
+  console.error('Unexpected error on idle Postgres client:', err.message);
+});
+
 // wrap it inside Prisma's official driver adapter
 const adapter = new PrismaPg(pool);
 
