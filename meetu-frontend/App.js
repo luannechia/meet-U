@@ -21,18 +21,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
-import { supabase } from './supabase';
 import { EVENT_TAGS, getTagInfo } from './eventTags';
+import { authHeaders } from './authHeaders';
 
 // links to backend api
 const BACKEND_URL = `${BASE_URL}/api/pins`;
-
-// attaches the caller's verified Supabase session token so the backend can
-// authenticate the request instead of trusting a client-supplied userId
-const authHeaders = async () => {
-  const { data: { session } } = await supabase.auth.getSession();
-  return { Authorization: `Bearer ${session?.access_token}` };
-};
 
 // turns a future timestamp into a short "Xh Ym left" style countdown string
 const formatCountdown = (expiresAtIso, nowMs) => {
