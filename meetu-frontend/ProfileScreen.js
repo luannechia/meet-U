@@ -7,6 +7,8 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
 import { supabase } from './supabase';
 import { BACKEND_URL } from './config';
+import { authHeaders } from './authHeaders';
+import { getTagInfo } from './eventTags';
 
 // placeholder for profile photo until we implement image upload
 function PhotoPlaceholder({ username }) {
@@ -32,9 +34,54 @@ function ChipRow({ items }) {
   );
 }
 
+// a single row in the hosting/attending lists — tag colour dot + title + date,
+// with a muted "Past" label once the event's scheduled time has gone by
+function EventRow({ event }) {
+  const tagInfo = getTagInfo(event.tag);
+  const isPast = event.eventTime ? new Date(event.eventTime) < new Date() : false;
+  return (
+    <View style={styles.eventRow}>
+      <View style={[styles.eventTagDot, { backgroundColor: tagInfo.color }]} />
+      <View style={styles.eventRowText}>
+        <Text style={styles.eventTitle} numberOfLines={1}>{event.title}</Text>
+        <Text style={styles.eventMeta}>
+          {event.eventTime
+            ? new Date(event.eventTime).toLocaleDateString([], { month: 'short', day: 'numeric' })
+            : 'No date set'}
+          {isPast ? ' · Past' : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+// upcoming events first (soonest first), past events after (most recent first)
+function sortEvents(events) {
+  const now = Date.now();
+  const upcoming = events.filter(e => !e.eventTime || new Date(e.eventTime) >= now)
+    .sort((a, b) => new Date(a.eventTime) - new Date(b.eventTime));
+  const past = events.filter(e => e.eventTime && new Date(e.eventTime) < now)
+    .sort((a, b) => new Date(b.eventTime) - new Date(a.eventTime));
+  return [...upcoming, ...past];
+}
+
+function EventListSection({ title, events, emptyText }) {
+  return (
+    <View style={[styles.card, styles.sectionSpacing]}>
+      <Text style={styles.sectionLabel}>{title}</Text>
+      {events.length === 0 ? (
+        <Text style={styles.emptyText}>{emptyText}</Text>
+      ) : (
+        sortEvents(events).map(event => <EventRow key={event.id} event={event} />)
+      )}
+    </View>
+  );
+}
+
 export default function ProfileScreen({ userId }) {
   const navigation = useNavigation();
   const [profile, setProfile] = useState(null);
+  const [eventsData, setEventsData] = useState({ hosted: [], attending: [] });
   const [loading, setLoading] = useState(true);
 
   // fetch profile every time this tab comes into focus
@@ -42,15 +89,22 @@ export default function ProfileScreen({ userId }) {
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
-      fetchProfile();
+      fetchProfileData();
     }, [userId])
   );
 
-  const fetchProfile = async () => {
+  const fetchProfileData = async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/profile/${userId}`);
-      setProfile(response.data);
+      const [profileRes, eventsRes] = await Promise.all([
+        axios.get(`${BACKEND_URL}/api/profile/${userId}`),
+        // events are supplementary to the profile — if this fails, fall back
+        // to empty lists instead of blocking the whole page on it
+        axios.get(`${BACKEND_URL}/api/profile/events`, { headers: await authHeaders() })
+          .catch(() => ({ data: { hosted: [], attending: [] } })),
+      ]);
+      setProfile(profileRes.data);
+      setEventsData(eventsRes.data);
     } catch (error) {
       console.error('Failed to fetch profile:', error);
       Alert.alert('Error', 'Could not load profile. Is the backend running?');
@@ -109,6 +163,25 @@ export default function ProfileScreen({ userId }) {
           <Text style={styles.username}>{profile.username}</Text>
           {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
+          {/* stat counts double as a lightweight participation signal —
+              friends is a placeholder until the connections feature exists */}
+          <View style={styles.statsRow}>
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{eventsData.hosted.length}</Text>
+              <Text style={styles.statLabel}>Hosted</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{eventsData.attending.length}</Text>
+              <Text style={styles.statLabel}>Attending</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>—</Text>
+              <Text style={styles.statLabel}>Friends</Text>
+            </View>
+          </View>
+
           <View style={styles.divider} />
 
           {/* Basic info */}
@@ -138,6 +211,26 @@ export default function ProfileScreen({ userId }) {
           {/* Interests */}
           <Text style={styles.sectionLabel}>Interests</Text>
           <ChipRow items={profile.interests} />
+        </View>
+
+        <EventListSection
+          title="Hosting"
+          events={eventsData.hosted}
+          emptyText="You haven't hosted any events yet."
+        />
+
+        <EventListSection
+          title="Attending"
+          events={eventsData.attending}
+          emptyText="You haven't joined any events yet."
+        />
+
+        {/* Posts feature doesn't exist yet — placeholder so the layout is ready for it */}
+        <View style={[styles.card, styles.sectionSpacing]}>
+          <Text style={styles.sectionLabel}>Posts</Text>
+          <View style={styles.comingSoonBox}>
+            <Text style={styles.comingSoonText}>Posts are coming soon</Text>
+          </View>
         </View>
 
         {/* Edit Profile button */}
@@ -188,6 +281,28 @@ const styles = StyleSheet.create({
   username: { fontSize: 22, fontWeight: 'bold', color: '#1A1A2E', textAlign: 'center', marginBottom: 6 },
   bio: { fontSize: 14, color: '#666', textAlign: 'center', marginBottom: 8 },
   divider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 16 },
+  sectionSpacing: { marginTop: 16 },
+
+  // stats row (hosted / attending / friends placeholder)
+  statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  statItem: { alignItems: 'center', paddingHorizontal: 20 },
+  statNumber: { fontSize: 18, fontWeight: 'bold', color: '#1A1A2E' },
+  statLabel: { fontSize: 12, color: '#999', marginTop: 2 },
+  statDivider: { width: 1, height: 28, backgroundColor: '#F0F0F0' },
+
+  // hosting / attending event rows
+  eventRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  eventTagDot: { width: 10, height: 10, borderRadius: 5 },
+  eventRowText: { flex: 1 },
+  eventTitle: { fontSize: 14, fontWeight: '600', color: '#1A1A2E' },
+  eventMeta: { fontSize: 12, color: '#999', marginTop: 2 },
+
+  // posts placeholder
+  comingSoonBox: {
+    borderWidth: 1, borderColor: '#E5E5E5', borderStyle: 'dashed', borderRadius: 12,
+    paddingVertical: 24, alignItems: 'center',
+  },
+  comingSoonText: { fontSize: 13, color: '#999' },
 
   // info rows
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },

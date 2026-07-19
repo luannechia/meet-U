@@ -247,6 +247,30 @@ app.delete('/api/pins/:id', async (req, res) => {
   }
 });
 
+// GET: events the caller is hosting, and events they've joined as a guest —
+// powers the profile page's hosting/attending lists and stat counts. this is
+// always scoped to the caller's own verified id (never a client-supplied
+// param), and since every returned event either has them as host or as an
+// admitted attendee, nothing here ever needs redaction
+// registered before /api/profile/:userId below so express doesn't match
+// "events" as a :userId value
+app.get('/api/profile/events', requireAuth, async (req, res) => {
+  const userId = req.user.id;
+  try {
+    const [hosted, attending] = await Promise.all([
+      prisma.event.findMany({ where: { userId } }),
+      prisma.event.findMany({ where: { attendees: { has: userId }, userId: { not: userId } } }),
+    ]);
+    res.json({
+      hosted: hosted.map(event => serializeEvent(event, userId)),
+      attending: attending.map(event => serializeEvent(event, userId)),
+    });
+  } catch (error) {
+    console.error("Failed to fetch profile events:", error);
+    res.status(500).json({ error: "Failed to fetch profile events" });
+  }
+});
+
 // GET: check if a profile exists for this user
 // ysed after login to decide: go to Landing (has profile) or ProfileSetup (no profile)
 app.get('/api/profile/:userId', async (req, res) => {
