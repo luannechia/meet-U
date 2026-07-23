@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet, View, Text, ActivityIndicator, Alert,
   Modal, TextInput, TouchableOpacity, Switch, ScrollView,
@@ -7,7 +7,8 @@ import {
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import MapView, { Marker, Circle, Callout } from 'react-native-maps';
+import ClusteredMapView from 'react-native-map-clustering';
+import { Marker, Circle, Callout } from 'react-native-maps';
 import * as Location from 'expo-location';
 import axios from 'axios';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -38,6 +39,9 @@ const formatCountdown = (expiresAtIso, nowMs) => {
   return hours > 0 ? `${hours}h ${minutes}m left` : `${minutes}m left`;
 };
 
+// matches "1.2966, 103.7764" style raw coordinate input so it can skip geocoding entirely
+const COORDINATE_PATTERN = /^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/;
+
 const MOCK_PINS = [
   { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group", description: null, maxPax: 4, isPrivate: false, attendees: [], pendingRequests: [] },
   { id: 'mock2', latitude: 1.2945, longitude: 103.7730, title: "COM3 Coding Session", description: null, maxPax: 3, isPrivate: false, attendees: [], pendingRequests: [] },
@@ -51,6 +55,7 @@ function MapScreen({ userId, navigation }) {
   const [pins, setPins] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [loading, setLoading] = useState(true);
+  const mapRef = useRef(null);
 
   // create pin modal state
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -63,6 +68,11 @@ function MapScreen({ userId, navigation }) {
   const [newEventTime, setNewEventTime] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+
+  // location search modal state (alternative to long-pressing the map)
+  const [searchModalVisible, setSearchModalVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
 
   // pin detail modal state
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -98,7 +108,7 @@ function MapScreen({ userId, navigation }) {
     })();
   }, []);
 
-  const handleMapLongPress = (coordinate) => {
+  const resetCreateForm = (coordinate) => {
     setSelectedCoordinate(coordinate);
     setNewTitle('');
     setNewDescription('');
@@ -107,6 +117,58 @@ function MapScreen({ userId, navigation }) {
     setNewTag(EVENT_TAGS[0].id);
     setNewEventTime(new Date());
     setCreateModalVisible(true);
+  };
+
+  const handleMapLongPress = (coordinate) => {
+    resetCreateForm(coordinate);
+  };
+
+  // resolves the search box text (place name, postal code, or "lat, lng") into
+  // a coordinate, then opens the same create-pin flow as a long-press would
+  const handleSearchLocation = async () => {
+    const query = searchQuery.trim();
+    if (!query) {
+      Alert.alert("Error", "Please enter a location, postal code, or coordinates.");
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      const coordMatch = query.match(COORDINATE_PATTERN);
+      let coordinate;
+
+      if (coordMatch) {
+        coordinate = {
+          latitude: parseFloat(coordMatch[1]),
+          longitude: parseFloat(coordMatch[3]),
+        };
+      } else {
+        // geocodeAsync also resolves postal codes and place names (e.g. "138632", "NUS UTown")
+        const results = await Location.geocodeAsync(query);
+        if (!results || results.length === 0) {
+          Alert.alert("Not Found", "Couldn't find that location. Try a more specific address or postal code.");
+          setIsSearching(false);
+          return;
+        }
+        coordinate = { latitude: results[0].latitude, longitude: results[0].longitude };
+      }
+
+      setSearchModalVisible(false);
+      setSearchQuery('');
+
+      mapRef.current?.animateToRegion({
+        ...coordinate,
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      }, 500);
+
+      resetCreateForm(coordinate);
+    } catch (error) {
+      console.error("Geocoding failed:", error);
+      Alert.alert("Error", "Something went wrong searching for that location.");
+    } finally {
+      setIsSearching(false);
+    }
   };
 
   // drop pin logic
@@ -207,8 +269,10 @@ function MapScreen({ userId, navigation }) {
 
   return (
     <View style={styles.container}>
-      <MapView
+      <ClusteredMapView
+        ref={mapRef}
         style={styles.map}
+        animationEnabled={false}
         initialRegion={{
           latitude: userLocation ? userLocation.latitude : 1.2966,
           longitude: userLocation ? userLocation.longitude : 103.7764,
@@ -218,6 +282,12 @@ function MapScreen({ userId, navigation }) {
         showsUserLocation={true}
         followsUserLocation={true}
         onLongPress={(e) => handleMapLongPress(e.nativeEvent.coordinate)}
+        radius={40}
+        extent={512}
+        nodeSize={64}
+        minPoints={2}
+        clusterColor="#0066FF"
+        clusterTextColor="#fff"
       >
         {userLocation && (
           <Circle
@@ -267,7 +337,63 @@ function MapScreen({ userId, navigation }) {
             </Marker>
           );
         })}
-      </MapView>
+      </ClusteredMapView>
+
+      {/* floating button — alternative to long-pressing the map, for users
+          unfamiliar with the area or who'd rather type an address/postal code */}
+      <TouchableOpacity
+        style={styles.addPinFab}
+        onPress={() => setSearchModalVisible(true)}
+        accessibilityLabel="Add an event by searching a location"
+      >
+        <Ionicons name="add" size={18} color="#fff" />
+        <Text style={styles.addPinFabText}>New Event</Text>
+      </TouchableOpacity>
+
+      {/* location search modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={searchModalVisible}
+        onRequestClose={() => setSearchModalVisible(false)}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Drop a Pin by Location</Text>
+              <Text style={styles.fieldLabel}>Address, postal code, or coordinates</Text>
+              <TextInput
+                style={styles.inputField}
+                placeholder="e.g. NUS UTown, 138632, or 1.2966, 103.7764"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholderTextColor="#999"
+                autoFocus
+                onSubmitEditing={handleSearchLocation}
+              />
+              <View style={styles.btnRow}>
+                <TouchableOpacity
+                  style={styles.cancelBtn}
+                  onPress={() => { setSearchModalVisible(false); setSearchQuery(''); }}
+                >
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.confirmBtn, isSearching && { opacity: 0.6 }]}
+                  onPress={handleSearchLocation}
+                  disabled={isSearching}
+                >
+                  {isSearching ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.confirmBtnText}>Search</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       {/* create pin modal */}
       <Modal
@@ -626,6 +752,26 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { width: '100%', height: '100%' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FA' },
+
+  // floating "add pin by location" button
+  addPinFab: {
+    position: 'absolute',
+    bottom: 24,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 26,
+    backgroundColor: '#0066FF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  addPinFabText: { color: '#fff', fontWeight: '700', fontSize: 14 },
 
   modalOverlay: {
     flex: 1,
