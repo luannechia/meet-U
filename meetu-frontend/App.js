@@ -272,7 +272,6 @@ function MapScreen({ userId, navigation }) {
       <ClusteredMapView
         ref={mapRef}
         style={styles.map}
-        animationEnabled={false}
         initialRegion={{
           latitude: userLocation ? userLocation.latitude : 1.2966,
           longitude: userLocation ? userLocation.longitude : 103.7764,
@@ -286,8 +285,19 @@ function MapScreen({ userId, navigation }) {
         extent={512}
         nodeSize={64}
         minPoints={2}
-        clusterColor="#0066FF"
-        clusterTextColor="#fff"
+        renderCluster={(cluster) => {
+          const { id, geometry, properties } = cluster;
+          return (
+            <Marker
+              key={`cluster-${id}`}
+              coordinate={{ latitude: geometry.coordinates[1], longitude: geometry.coordinates[0] }}
+            >
+              <View style={styles.clusterBubble}>
+                <Text style={styles.clusterBubbleText}>{properties.point_count}</Text>
+              </View>
+            </Marker>
+          );
+        }}
       >
         {userLocation && (
           <Circle
@@ -878,4 +888,14 @@ const styles = StyleSheet.create({
   calloutTagPill: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   calloutTagText: { fontSize: 10, fontWeight: '600' },
   calloutSub: { fontSize: 12, color: '#666' },
+
+  // custom cluster bubble (default renderer wasn't showing up reliably on Android)
+  clusterBubble: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: '#0066FF', borderWidth: 3, borderColor: '#fff',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.3, shadowRadius: 3, elevation: 4,
+  },
+  clusterBubbleText: { color: '#fff', fontWeight: '700', fontSize: 14 },
 });
