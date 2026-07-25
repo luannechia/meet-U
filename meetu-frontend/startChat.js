@@ -4,6 +4,11 @@ import { supabase } from './supabase';
  * open/create a direct conversation (like DM) between currentUserId and otherUserId,
  * then navigates to the ChatRoom screen
  *
+ * new conversations start as 'pending' — the initiator is capped at a small
+ * number of messages until the other person approves or denies the request
+ * (see MAX_PENDING_MESSAGES in ChatRoomScreen.js). existing conversations are
+ * unaffected — they default to 'approved' at the database level.
+ *
  * @param {object} params
  * @param {string} params.currentUserId  - logged in user's userID
  * @param {string} params.otherUserId    - the other person's userID
@@ -33,13 +38,21 @@ export async function startChat({ currentUserId, otherUserId, otherUserName = 'U
   let conversationId;
 
   if (existing) {
-    // reuse the existing thread if exists
+    // reuse the existing thread if exists — its status/initiator_id are
+    // already set from when it was first created, so nothing to touch here
     conversationId = existing.id;
   } else {
-    // create a new conversation if doesn't exist in db
+    // create a new conversation if doesn't exist in db — starts as 'pending'
+    // with the current user recorded as the initiator
     const { data: created, error: insertError } = await supabase
       .from('conversations')
-      .insert({ user1_id, user2_id, pin_id: pinId })
+      .insert({
+        user1_id,
+        user2_id,
+        pin_id: pinId,
+        status: 'pending',
+        initiator_id: currentUserId,
+      })
       .select('id')
       .single();
 

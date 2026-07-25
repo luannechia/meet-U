@@ -58,11 +58,14 @@ model Profile {
 // Supabase for the chat feature) but were never added here — pulled in
 // via `prisma db pull` so `prisma db push` stops seeing them as "unknown"
 // and trying to drop them
+
 model conversations {
   id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user1_id   String     @db.Uuid
   user2_id   String     @db.Uuid
   pin_id     Int?
+  status       String     @default("approved")
+  initiator_id String?    @db.Uuid
   created_at DateTime?  @default(now()) @db.Timestamptz(6)
   messages   messages[]
 
