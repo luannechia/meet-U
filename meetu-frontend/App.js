@@ -24,6 +24,7 @@ import { BACKEND_URL as BASE_URL } from './config';
 import { startChat } from './startChat';
 import { EVENT_TAGS, getTagInfo } from './eventTags';
 import { authHeaders } from './authHeaders';
+import { useUnreadCount } from './useUnreadCount';
 
 // links to backend api
 const BACKEND_URL = `${BASE_URL}/api/pins`;
@@ -671,6 +672,7 @@ function MapScreen({ userId, navigation }) {
 function MainTabs({ route }) {
   const userId = route.params?.userId;
   const insets = useSafeAreaInsets();
+  const unreadCount = useUnreadCount(userId);
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -711,7 +713,14 @@ function MainTabs({ route }) {
       <Tab.Screen name="Match" options={{ tabBarLabel: 'Match' }}>
         {(props) => <MatchScreen {...props} userId={userId} />}
       </Tab.Screen>
-      <Tab.Screen name="Chats" options={{ tabBarLabel: 'Chats' }}>
+      <Tab.Screen
+        name="Chats"
+        options={{
+          tabBarLabel: 'Chats',
+          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+          tabBarBadgeStyle: styles.chatsBadge,
+        }}
+      >
         {(props) => <ChatsScreen {...props} userId={userId} />}
       </Tab.Screen>
       <Tab.Screen name="Profile" options={{ tabBarLabel: 'Profile' }}>
@@ -898,4 +907,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3, shadowRadius: 3, elevation: 4,
   },
   clusterBubbleText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  // colour for the unread-count badge on the Chats tab icon
+  chatsBadge: { backgroundColor: '#FF3B30' },
 });

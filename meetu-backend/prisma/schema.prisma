@@ -66,6 +66,8 @@ model conversations {
   pin_id     Int?
   status       String     @default("approved")
   initiator_id String?    @db.Uuid
+  user1_last_read_at  DateTime?  @db.Timestamptz(6)
+  user2_last_read_at  DateTime?  @db.Timestamptz(6)
   created_at DateTime?  @default(now()) @db.Timestamptz(6)
   messages   messages[]
 

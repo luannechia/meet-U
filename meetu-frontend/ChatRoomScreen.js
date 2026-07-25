@@ -4,6 +4,7 @@ import {
   KeyboardAvoidingView, Platform, StyleSheet, ActivityIndicator,
   SafeAreaView, Alert,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from './supabase';
 
 // how many messages the person who started the chat can send before the
@@ -14,7 +15,7 @@ export default function ChatRoomScreen({ route }) {
   const { conversationId, otherUserName, currentUserId } = route.params;
 
   const [messages, setMessages] = useState([]);
-  const [conversation, setConversation] = useState(null); // { status, initiator_id }
+  const [conversation, setConversation] = useState(null); // { status, initiator_id, user1_id, user2_id }
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [deciding, setDeciding] = useState(false); // approve/deny button loading state
@@ -31,7 +32,7 @@ export default function ChatRoomScreen({ route }) {
           .order('created_at', { ascending: true }),
         supabase
           .from('conversations')
-          .select('status, initiator_id')
+          .select('status, initiator_id, user1_id, user2_id')
           .eq('id', conversationId)
           .single(),
       ]);
@@ -47,6 +48,28 @@ export default function ChatRoomScreen({ route }) {
 
     fetchData();
   }, [conversationId]);
+
+  // which last_read_at column belongs to the current user
+  const myReadColumn = conversation
+    ? (conversation.user1_id === currentUserId ? 'user1_last_read_at' : 'user2_last_read_at')
+    : null;
+
+  const markAsRead = async () => {
+    if (!myReadColumn) return;
+    const { error } = await supabase
+      .from('conversations')
+      .update({ [myReadColumn]: new Date().toISOString() })
+      .eq('id', conversationId);
+    if (error) console.error('Failed to mark as read:', error.message);
+  };
+
+  // mark as read once the conversation has loaded, and again every time this
+  // screen regains focus (e.g. navigating back into an already-open chat)
+  useFocusEffect(
+    React.useCallback(() => {
+      if (myReadColumn) markAsRead();
+    }, [myReadColumn])
+  );
 
   // subscribe to new messages in real time
   useEffect(() => {
@@ -66,6 +89,9 @@ export default function ChatRoomScreen({ route }) {
             if (prev.find((m) => m.id === payload.new.id)) return prev;
             return [...prev, payload.new];
           });
+          // if the other person just sent this while I'm looking at the screen,
+          // count it as read immediately rather than waiting for a refocus
+          if (payload.new.sender_id !== currentUserId) markAsRead();
         }
       )
       .subscribe();
