@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from './supabase';
 
 /**
- * counts how many conversations have an unread message for this user — i.e.
+ * counts how many conversations have an unread message for this user, meaning
  * the latest message in that thread was sent by the other person and is
  * newer than this user's own last_read_at for that conversation.
  *

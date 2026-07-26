@@ -6,7 +6,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
-    // wrapping the AsyncStorage methods explicitly prevents background refresh rejections
+    // wrapping the AsyncStorage methods stops the background token refresh from failing silently
     storage: {
       getItem: async (key) => {
         try {

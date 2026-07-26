@@ -85,7 +85,7 @@ export default function ChatRoomScreen({ route }) {
         },
         (payload) => {
           setMessages((prev) => {
-            // Avoid duplicates if we already optimistically appended this message
+            // Avoid duplicates if we already added this message to the screen right when it was sent
             if (prev.find((m) => m.id === payload.new.id)) return prev;
             return [...prev, payload.new];
           });
@@ -101,7 +101,7 @@ export default function ChatRoomScreen({ route }) {
     };
   }, [conversationId]);
 
-  // subscribe to the conversation's status changing — e.g. the other person
+  // subscribe to the conversation's status changing, for example the other person
   // approves/denies while this screen is already open
   useEffect(() => {
     const channel = supabase
@@ -129,7 +129,7 @@ export default function ChatRoomScreen({ route }) {
   const isPending = conversation?.status === 'pending';
   const isDenied = conversation?.status === 'denied';
 
-  // how many messages the initiator has sent so far — only relevant while
+  // how many messages the initiator has sent so far, only relevant while
   // the conversation is still pending approval
   const initiatorMessageCount = conversation
     ? messages.filter((m) => m.sender_id === conversation.initiator_id).length
@@ -265,7 +265,7 @@ export default function ChatRoomScreen({ route }) {
           </View>
         )}
 
-        {/* Frozen banner once declined — shown to both sides */}
+        {/* Frozen banner once declined, shown to both sides */}
         {isDenied && (
           <View style={[styles.infoBanner, styles.deniedBanner]}>
             <Text style={styles.deniedBannerText}>

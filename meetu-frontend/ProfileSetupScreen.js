@@ -6,7 +6,7 @@ import {
 import axios from 'axios';
 import { BACKEND_URL } from './config';
 
-// hardcoded nus data here so that there's higher data integrity for easier score based matchmaking
+// hardcoded nus data here so the data stays consistent for easier score based matchmaking
 const FACULTIES = [
   'Computing', 'Business', 'Engineering', 'Science',
   'Arts & Social Sciences', 'Law', 'Medicine', 'Dentistry',
@@ -76,7 +76,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
 
   const [step, setStep] = useState(1);
 
-  // step 1 — pre-fill with existing data if editing
+  // step 1: pre-fill with existing data if editing
   const [username, setUsername] = useState(existingProfile?.username || '');
   const [bio, setBio] = useState(existingProfile?.bio || '');
   const [age, setAge] = useState(existingProfile?.age?.toString() || '');
@@ -164,7 +164,7 @@ export default function ProfileSetupScreen({ navigation, route }) {
     }
   };
 
-  // profile set up split into multiple steps, compartmentalization makes ui cleaner and more intuitive for user experience
+  // profile set up split into multiple steps, which makes the ui cleaner and more intuitive for the user
   // step 1: user info
   if (step === 1) {
     return (

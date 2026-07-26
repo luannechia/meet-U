@@ -16,7 +16,7 @@ const baseProfile = {
   lookingFor: null,
 };
 
-describe('Matching algorithm — score()', () => {
+describe('Matching algorithm: score()', () => {
 
   test('two users with no overlap score 0 points', () => {
     const me = { ...baseProfile };

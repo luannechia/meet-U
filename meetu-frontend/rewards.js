@@ -1,4 +1,4 @@
-// single source of truth for what the rewards page displays — add, remove, or
+// single source of truth for what the rewards page displays, add, remove, or
 // reprice a reward here. keep ids/costs in sync with meetu-backend/rewards.js,
 // since the backend is what actually enforces the cost when claiming
 export const REWARDS = [

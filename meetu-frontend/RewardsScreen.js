@@ -10,10 +10,10 @@ import { authHeaders } from './authHeaders';
 import PointsBadge from './PointsBadge';
 import { REWARDS } from './rewards';
 
-// a single reward card — cost, and a claim button that turns green and reads
+// a single reward card: cost, and a claim button that turns green and reads
 // "Claimed" once redeemed. "claimed" only lasts for this visit to the page
-// (there's no persisted redemption history yet, just the points deduction
-// itself, which is the part that actually matters)
+// (there's no saved record of past claims yet, just the points being
+// taken off, which is the part that actually matters)
 function RewardCard({ reward, points, claimed, onClaim, claiming }) {
   const canAfford = points >= reward.cost;
   return (

@@ -35,7 +35,7 @@ function ChipRow({ items }) {
   );
 }
 
-// a single row in the hosting/attending lists — tag colour dot + title + date,
+// a single row in the hosting/attending lists: tag colour dot, title, date,
 // with a muted "Past" label once the event's scheduled time has gone by.
 // tappable (onPress) for rows that open the check-in modal; a statusLabel
 // (e.g. "Checked in") replaces that interaction once it's no longer needed
@@ -70,7 +70,7 @@ function sortEvents(events) {
   return [...upcoming, ...past];
 }
 
-// getRowProps(event) returns { onPress, statusLabel } for that row — lets
+// getRowProps(event) returns { onPress, statusLabel } for that row, which lets
 // Hosting and Attending wire up different tap behaviour for the same list UI
 function EventListSection({ title, events, emptyText, getRowProps }) {
   return (
@@ -93,7 +93,7 @@ export default function ProfileScreen({ userId }) {
   const [eventsData, setEventsData] = useState({ hosted: [], attending: [] });
   const [loading, setLoading] = useState(true);
 
-  // check-in modal state — shared between the host ("view code") and
+  // check-in modal state: shared between the host ("view code") and
   // attendee ("enter code") flows, switched on via checkInMode
   const [checkInModalVisible, setCheckInModalVisible] = useState(false);
   const [checkInMode, setCheckInMode] = useState(null); // 'host' | 'attendee'
@@ -117,7 +117,7 @@ export default function ProfileScreen({ userId }) {
     try {
       const [profileRes, eventsRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/profile/${userId}`),
-        // events are supplementary to the profile — if this fails, fall back
+        // events are extra info on top of the profile, so if this fails, fall back
         // to empty lists instead of blocking the whole page on it
         axios.get(`${BACKEND_URL}/api/profile/events`, { headers: await authHeaders() })
           .catch(() => ({ data: { hosted: [], attending: [] } })),
@@ -156,7 +156,7 @@ export default function ProfileScreen({ userId }) {
     navigation.navigate('ProfileSetup', { userId, existingProfile: profile });
   };
 
-  // host taps a hosting row — fetch (or generate) the code to show them
+  // host taps a hosting row: fetch (or generate) the code to show them
   const openHostCheckIn = async (event) => {
     setCheckInMode('host');
     setCheckInEvent(event);
@@ -284,7 +284,7 @@ export default function ProfileScreen({ userId }) {
             <PointsBadge points={profile.points} />
           </View>
 
-          {/* stat counts double as a lightweight participation signal */}
+          {/* stat counts also show how active the user has been */}
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <Text style={styles.statNumber}>{eventsData.hosted.length}</Text>
@@ -346,7 +346,7 @@ export default function ProfileScreen({ userId }) {
           )}
         />
 
-        {/* Posts feature doesn't exist yet — placeholder so the layout is ready for it */}
+        {/* Posts feature doesn't exist yet, this is a placeholder so the layout is ready for it */}
         <View style={[styles.card, styles.sectionSpacing]}>
           <Text style={styles.sectionLabel}>Posts</Text>
           <View style={styles.comingSoonBox}>
@@ -366,7 +366,7 @@ export default function ProfileScreen({ userId }) {
 
       </ScrollView>
 
-      {/* check-in modal — host sees the code to read out, attendee enters it */}
+      {/* check-in modal: host sees the code to read out, attendee enters it */}
       <Modal
         animationType="slide"
         transparent={true}
@@ -385,7 +385,7 @@ export default function ProfileScreen({ userId }) {
                   <Text style={styles.codeDisplay}>{hostCode}</Text>
                 )}
                 <Text style={styles.modalHint}>
-                  Share this code with attendees in person — everyone who checks in earns 100 points, and so do you once the first person does.
+                  Share this code with attendees in person, everyone who checks in earns 100 points, and so do you, once the first person does.
                 </Text>
 
                 {checkInEvent?.pendingRequestProfiles?.length > 0 && (
