@@ -29,6 +29,16 @@ model Event {
   // from eventTime at creation time (see EVENT_LIFESPAN_HOURS in index.js)
   expiresAt       DateTime? @db.Timestamptz(6)
   createdAt       DateTime  @default(now())
+
+  // host-generated code attendees type in to confirm they showed up in person;
+  // get-or-created via POST /api/pins/:id/checkin-code
+  checkInCode        String?
+  // userIds who've redeemed the code — each gets 100 points once, guards
+  // against the same attendee claiming points twice for one event
+  checkedInAttendees String[] @default([])
+  // whether the host's 100 points have already been paid out for this event
+  // (awarded once, the first time any attendee successfully checks in)
+  hostRewarded       Boolean  @default(false)
 }
 
 model Profile {
@@ -50,6 +60,9 @@ model Profile {
   prefHobbies  String[]              // preferred hobbies
   prefInterests String[]             // preferred interests
   lookingFor   String?               // group size: "1", "3", "4", "5+"
+
+  // reward points — earned via event check-ins, spent in the rewards catalog
+  points       Int      @default(0)
 
   createdAt    DateTime @default(now())
 }

@@ -15,6 +15,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import LoginScreen from './LoginScreen';
 import ProfileSetupScreen from './ProfileSetupScreen';
 import ProfileScreen from './ProfileScreen';
+import RewardsScreen from './RewardsScreen';
 import MatchScreen from './MatchScreen';
 import ChatsScreen from './ChatsScreen';
 import ChatRoomScreen from './ChatRoomScreen';
@@ -703,6 +704,9 @@ function MainTabs({ route }) {
             case 'Chats':
               iconName = 'chatbox-outline';
               break;
+            case 'Rewards':
+              iconName = 'gift-outline';
+              break;
           }
           return <Ionicons name={iconName} size={size} color={color} />;
         },
@@ -723,6 +727,9 @@ function MainTabs({ route }) {
         }}
       >
         {(props) => <ChatsScreen {...props} userId={userId} />}
+      </Tab.Screen>
+      <Tab.Screen name="Rewards" options={{ tabBarLabel: 'Rewards' }}>
+        {(props) => <RewardsScreen {...props} userId={userId} />}
       </Tab.Screen>
       <Tab.Screen name="Profile" options={{ tabBarLabel: 'Profile' }}>
         {() => <ProfileScreen userId={userId} />}

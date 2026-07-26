@@ -26,6 +26,7 @@ const prisma = new PrismaClient({ adapter });
 const { score } = require('./matching');
 const requireAuth = require('./authMiddleware');
 const { VALID_TAGS, DEFAULT_TAG } = require('./eventTags');
+const { REWARDS } = require('./rewards');
 
 const app = express();
 
@@ -35,6 +36,7 @@ app.use(express.json());
 // every /api/pins* route requires a valid Supabase session; req.user.id is the
 // server-verified identity of the caller (never trust a userId from the client)
 app.use('/api/pins', requireAuth);
+app.use('/api/rewards', requireAuth);
 
 // how long a pin stays alive after its scheduled eventTime before it's treated
 // as expired and hidden from GET /api/pins (rows are kept, not deleted — a
@@ -55,6 +57,7 @@ function serializeEvent(event, viewerId) {
   const isHost = viewerId != null && event.userId === viewerId;
   const hasJoined = viewerId != null && event.attendees.includes(viewerId);
   const hasPending = viewerId != null && event.pendingRequests.includes(viewerId);
+  const hasCheckedIn = viewerId != null && event.checkedInAttendees.includes(viewerId);
   const isRestricted = event.isPrivate && !isHost && !hasJoined;
 
   const serialized = {
@@ -72,6 +75,7 @@ function serializeEvent(event, viewerId) {
     isHost,
     hasJoined,
     hasPending,
+    hasCheckedIn,
     isRestricted,
     description: isRestricted ? null : event.description,
     eventTime: isRestricted ? null : event.eventTime,
@@ -81,6 +85,7 @@ function serializeEvent(event, viewerId) {
   if (isHost) {
     serialized.attendees = event.attendees;
     serialized.pendingRequests = event.pendingRequests;
+    serialized.checkedInAttendees = event.checkedInAttendees;
   }
 
   return serialized;
@@ -192,6 +197,71 @@ app.post('/api/pins/:id/join', async (req, res) => {
   }
 });
 
+// points awarded for a single successful check-in — flat for now, both the
+// attendee and the host get the same amount
+const CHECKIN_POINTS = 100;
+
+// get-or-create the host's check-in code for this event — calling it again
+// just returns the existing code instead of generating a new one, so it
+// doesn't invalidate anything an attendee is already mid-typing
+app.post('/api/pins/:id/checkin-code', async (req, res) => {
+  const pinId = parseInt(req.params.id);
+  const hostId = req.user.id;
+
+  try {
+    const event = await prisma.event.findUnique({ where: { id: pinId } });
+    if (!event) return res.status(404).json({ error: "Pin not found" });
+    if (event.userId !== hostId) return res.status(403).json({ error: "Only the host can generate a check-in code" });
+
+    if (event.checkInCode) {
+      return res.json({ code: event.checkInCode });
+    }
+
+    // 6-digit numeric code — easy to read aloud and type on a phone keyboard
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    await prisma.event.update({ where: { id: pinId }, data: { checkInCode: code } });
+    res.json({ code });
+  } catch (error) {
+    console.error("Failed to get/create check-in code:", error);
+    res.status(500).json({ error: "Failed to get check-in code" });
+  }
+});
+
+// attendee redeems the host's code — awards the attendee points, and awards
+// the host points too the first time anyone successfully checks in (proof
+// the session actually happened, not just that a code was generated)
+app.post('/api/pins/:id/checkin', async (req, res) => {
+  const pinId = parseInt(req.params.id);
+  const userId = req.user.id;
+  const { code } = req.body;
+
+  if (!code) return res.status(400).json({ error: "Missing code" });
+
+  try {
+    const event = await prisma.event.findUnique({ where: { id: pinId } });
+    if (!event) return res.status(404).json({ error: "Pin not found" });
+    if (!event.attendees.includes(userId)) return res.status(403).json({ error: "You haven't joined this event" });
+    if (event.checkedInAttendees.includes(userId)) return res.status(400).json({ error: "Already checked in" });
+    if (!event.checkInCode || event.checkInCode !== code) return res.status(400).json({ error: "Incorrect code" });
+
+    const updated = await prisma.event.update({
+      where: { id: pinId },
+      data: { checkedInAttendees: { push: userId } },
+    });
+    await prisma.profile.update({ where: { userId }, data: { points: { increment: CHECKIN_POINTS } } });
+
+    if (!event.hostRewarded && event.userId) {
+      await prisma.event.update({ where: { id: pinId }, data: { hostRewarded: true } });
+      await prisma.profile.update({ where: { userId: event.userId }, data: { points: { increment: CHECKIN_POINTS } } });
+    }
+
+    res.json({ success: true, pointsAwarded: CHECKIN_POINTS, event: serializeEvent(updated, userId) });
+  } catch (error) {
+    console.error("Failed to check in:", error);
+    res.status(500).json({ error: "Failed to check in" });
+  }
+});
+
 // approve: host approves a pending join request
 app.post('/api/pins/:id/approve', async (req, res) => {
   const pinId = parseInt(req.params.id);
@@ -267,6 +337,35 @@ app.delete('/api/pins/:id', async (req, res) => {
   } catch (error) {
     console.error("Failed to delete pin:", error); // exception handling
     res.status(500).json({ error: "Failed to delete pin from database" });
+  }
+});
+
+// POST: redeem points for a reward. the cost is always looked up from the
+// server's own catalog (REWARDS), never trusted from the client. the update
+// is conditioned on points >= cost in the same query, so two rapid taps can't
+// both succeed and double-spend the same points
+app.post('/api/rewards/claim', async (req, res) => {
+  const userId = req.user.id;
+  const { rewardId } = req.body;
+
+  const reward = REWARDS.find(r => r.id === rewardId);
+  if (!reward) return res.status(400).json({ error: "Unknown reward" });
+
+  try {
+    const result = await prisma.profile.updateMany({
+      where: { userId, points: { gte: reward.cost } },
+      data: { points: { decrement: reward.cost } },
+    });
+
+    if (result.count === 0) {
+      return res.status(400).json({ error: "Not enough points" });
+    }
+
+    const profile = await prisma.profile.findUnique({ where: { userId } });
+    res.json({ success: true, remainingPoints: profile.points });
+  } catch (error) {
+    console.error("Failed to claim reward:", error);
+    res.status(500).json({ error: "Failed to claim reward" });
   }
 });
 
