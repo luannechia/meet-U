@@ -177,6 +177,48 @@ export default function ProfileScreen({ userId }) {
     }
   };
 
+  // merges an approve/deny response into local state and drops the acted-on
+  // requester from the pending list shown in the modal (the approve/deny
+  // endpoints don't return pendingRequestProfiles, so we keep the existing
+  // resolved usernames and just filter out the one that was just handled)
+  const applyHostedEventUpdate = (updatedEvent, requesterId) => {
+    const merged = {
+      ...updatedEvent,
+      pendingRequestProfiles: (checkInEvent?.pendingRequestProfiles || []).filter(p => p.userId !== requesterId),
+    };
+    setCheckInEvent(merged);
+    setEventsData(prev => ({
+      ...prev,
+      hosted: prev.hosted.map(e => (e.id === merged.id ? merged : e)),
+    }));
+  };
+
+  const handleApproveRequest = async (requesterId) => {
+    try {
+      const response = await axios.post(
+        `${BACKEND_URL}/api/pins/${checkInEvent.id}/approve`,
+        { requesterId },
+        { headers: await authHeaders() }
+      );
+      applyHostedEventUpdate(response.data, requesterId);
+    } catch (error) {
+      Alert.alert('Error', error.response?.data?.error || 'Could not approve request.');
+    }
+  };
+
+  const handleDenyRequest = async (requesterId) => {
+    try {
+      const response = await axios.post(
+        `${BACKEND_URL}/api/pins/${checkInEvent.id}/deny`,
+        { requesterId },
+        { headers: await authHeaders() }
+      );
+      applyHostedEventUpdate(response.data, requesterId);
+    } catch (error) {
+      Alert.alert('Error', error.response?.data?.error || 'Could not deny request.');
+    }
+  };
+
   // attendee taps an attending row that hasn't been checked into yet
   const openAttendeeCheckIn = (event) => {
     setCheckInMode('attendee');
@@ -351,6 +393,26 @@ export default function ProfileScreen({ userId }) {
                 <Text style={styles.modalHint}>
                   Share this code with attendees in person — everyone who checks in earns 100 points, and so do you once the first person does.
                 </Text>
+
+                {checkInEvent?.pendingRequestProfiles?.length > 0 && (
+                  <View style={styles.pendingSection}>
+                    <Text style={styles.pendingSectionTitle}>Pending requests</Text>
+                    {checkInEvent.pendingRequestProfiles.map(requester => (
+                      <View key={requester.userId} style={styles.pendingRow}>
+                        <Text style={styles.pendingUsername} numberOfLines={1}>{requester.username}</Text>
+                        <View style={styles.pendingActions}>
+                          <TouchableOpacity style={styles.denyBtn} onPress={() => handleDenyRequest(requester.userId)}>
+                            <Text style={styles.denyBtnText}>Deny</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.approveBtn} onPress={() => handleApproveRequest(requester.userId)}>
+                            <Text style={styles.approveBtnText}>Approve</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
                 <TouchableOpacity style={styles.cancelBtn} onPress={() => setCheckInModalVisible(false)}>
                   <Text style={styles.cancelBtnText}>Close</Text>
                 </TouchableOpacity>
@@ -489,6 +551,20 @@ const styles = StyleSheet.create({
   },
   codeDisplaySpacing: { marginBottom: 16 },
   modalHint: { fontSize: 13, color: '#999', textAlign: 'center', lineHeight: 18, marginBottom: 20 },
+
+  // pending join requests, shown inside the host check-in modal
+  pendingSection: { width: '100%', borderTopWidth: 1, borderTopColor: '#F0F0F0', paddingTop: 16, marginBottom: 16 },
+  pendingSectionTitle: {
+    fontSize: 12, fontWeight: '600', color: '#999', textTransform: 'uppercase',
+    letterSpacing: 0.5, marginBottom: 10,
+  },
+  pendingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  pendingUsername: { flex: 1, fontSize: 14, fontWeight: '600', color: '#1A1A2E', marginRight: 8 },
+  pendingActions: { flexDirection: 'row', gap: 8 },
+  denyBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#FBE4DC' },
+  denyBtnText: { color: '#D6603B', fontSize: 12, fontWeight: '600' },
+  approveBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: '#E3F5EF' },
+  approveBtnText: { color: '#0F8A6C', fontSize: 12, fontWeight: '600' },
   codeInput: {
     borderWidth: 1, borderColor: '#DDD', borderRadius: 8, padding: 12,
     fontSize: 20, fontWeight: '700', color: '#1A1A2E', backgroundColor: '#F9F9F9',

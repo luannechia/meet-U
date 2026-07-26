@@ -383,8 +383,30 @@ app.get('/api/profile/events', requireAuth, async (req, res) => {
       prisma.event.findMany({ where: { userId } }),
       prisma.event.findMany({ where: { attendees: { has: userId }, userId: { not: userId } } }),
     ]);
+
+    const serializedHosted = hosted.map(event => serializeEvent(event, userId));
+
+    // resolve pending requesters' usernames in one batch query, so the
+    // host's approve/deny UI can show names instead of raw ids
+    const pendingIds = [...new Set(serializedHosted.flatMap(e => e.pendingRequests || []))];
+    if (pendingIds.length > 0) {
+      const profiles = await prisma.profile.findMany({
+        where: { userId: { in: pendingIds } },
+        select: { userId: true, username: true },
+      });
+      const usernameById = Object.fromEntries(profiles.map(p => [p.userId, p.username]));
+      serializedHosted.forEach(event => {
+        if (event.pendingRequests?.length) {
+          event.pendingRequestProfiles = event.pendingRequests.map(id => ({
+            userId: id,
+            username: usernameById[id] || 'Unknown user',
+          }));
+        }
+      });
+    }
+
     res.json({
-      hosted: hosted.map(event => serializeEvent(event, userId)),
+      hosted: serializedHosted,
       attending: attending.map(event => serializeEvent(event, userId)),
     });
   } catch (error) {
