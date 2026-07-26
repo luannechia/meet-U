@@ -23,7 +23,7 @@ model Event {
   attendees       String[]  @default([])
   pendingRequests String[]  @default([])
   eventTime       DateTime? @db.Timestamptz(6)
-  // category for the pin picker/badge — valid values live in eventTags.js on both frontend and backend
+  // category for the pin picker/badge, valid values live in eventTags.js on both frontend and backend
   tag             String    @default("social")
   // when the pin should stop showing up and eventually get cleaned up; computed
   // from eventTime at creation time (see EVENT_LIFESPAN_HOURS in index.js)
@@ -33,7 +33,7 @@ model Event {
   // host-generated code attendees type in to confirm they showed up in person;
   // get-or-created via POST /api/pins/:id/checkin-code
   checkInCode        String?
-  // userIds who've redeemed the code — each gets 100 points once, guards
+  // userIds who've redeemed the code, each gets 100 points once, guards
   // against the same attendee claiming points twice for one event
   checkedInAttendees String[] @default([])
   // whether the host's 100 points have already been paid out for this event
@@ -42,7 +42,7 @@ model Event {
 }
 
 model Profile {
-  userId       String   @id          // Supabase auth user ID — unique per user
+  userId       String   @id          // Supabase auth user ID, unique per user
   username     String
   bio          String?               // optional short description
   age          Int
@@ -52,7 +52,7 @@ model Profile {
   hobbies      String[]              // e.g. ["Gaming", "Music"]
   interests    String[]              // e.g. ["AI", "Startups"]
 
-  // Preferences — used for the matching algorithm
+  // Preferences, used for the matching algorithm
   prefAgeMin   Int                   // minimum preferred age
   prefAgeMax   Int                   // maximum preferred age
   prefFaculty  String[]              // preferred faculties e.g. ["Computing", "Business"]
@@ -61,16 +61,16 @@ model Profile {
   prefInterests String[]             // preferred interests
   lookingFor   String?               // group size: "1", "3", "4", "5+"
 
-  // reward points — earned via event check-ins, spent in the rewards catalog
+  // reward points, earned via event check-ins, spent in the rewards catalog
   points       Int      @default(0)
 
   createdAt    DateTime @default(now())
 }
 
 // these two tables already exist in the live DB (created directly via
-// Supabase for the chat feature) but were never added here — pulled in
-// via `prisma db pull` so `prisma db push` stops seeing them as "unknown"
-// and trying to drop them
+// Supabase for the chat feature) but were never added here, so they got
+// pulled in via `prisma db pull` so `prisma db push` stops seeing them
+// as "unknown" and trying to drop them
 
 model conversations {
   id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
-// small pill showing the user's points total — shared between ProfileScreen
-// and RewardsScreen so the two stay visually consistent
+// small pill showing the user's points total, shared between ProfileScreen
+// and RewardsScreen so the two look the same
 export default function PointsBadge({ points }) {
   return (
     <View style={styles.badge}>

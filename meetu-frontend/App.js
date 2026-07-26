@@ -41,7 +41,7 @@ const formatCountdown = (expiresAtIso, nowMs) => {
   return hours > 0 ? `${hours}h ${minutes}m left` : `${minutes}m left`;
 };
 
-// matches "1.2966, 103.7764" style raw coordinate input so it can skip geocoding entirely
+// matches "1.2966, 103.7764" style raw coordinate input so it can skip converting the text into coordinates
 const COORDINATE_PATTERN = /^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/;
 
 const MOCK_PINS = [
@@ -87,7 +87,7 @@ function MapScreen({ userId, navigation }) {
     return () => clearInterval(interval);
   }, []);
 
-  // try block to handle backend errors
+  // catches errors if the backend isn't reachable
   useEffect(() => {
     (async () => {
       let { status } = await Location.requestForegroundPermissionsAsync();
@@ -254,7 +254,7 @@ function MapScreen({ userId, navigation }) {
   };
 
   // these are used for owner can delete pin logic as well as join logic for events
-  // (isHost/hasJoined/hasPending/spotsLeft are computed server-side, since the raw
+  // (isHost/hasJoined/hasPending/spotsLeft are figured out by the backend, since the raw
   // attendees/pendingRequests lists are only sent back to the pin's host)
   const isOwner = selectedPin?.isHost ?? false;
   const hasJoined = selectedPin?.hasJoined ?? false;
@@ -343,7 +343,7 @@ function MapScreen({ userId, navigation }) {
                     <Text style={[styles.calloutTagText, { color: tagInfo.color }]}>{tagInfo.label}</Text>
                   </View>
                   <Text style={styles.calloutSub}>
-                    {isMine ? 'Your event — tap for details' : `${pin.spotsLeft} spot(s) left`}
+                    {isMine ? 'your event, tap for details' : `${pin.spotsLeft} spot(s) left`}
                   </Text>
                 </View>
               </Callout>
@@ -352,7 +352,7 @@ function MapScreen({ userId, navigation }) {
         })}
       </ClusteredMapView>
 
-      {/* floating button — alternative to long-pressing the map, for users
+      {/* floating button: an alternative to long-pressing the map, for users
           unfamiliar with the area or who'd rather type an address/postal code */}
       <TouchableOpacity
         style={styles.addPinFab}
@@ -906,7 +906,7 @@ const styles = StyleSheet.create({
   calloutTagText: { fontSize: 10, fontWeight: '600' },
   calloutSub: { fontSize: 12, color: '#666' },
 
-  // custom cluster bubble (default renderer wasn't showing up reliably on Android)
+  // custom cluster bubble (the library's default one wasn't showing up reliably on Android)
   clusterBubble: {
     width: 36, height: 36, borderRadius: 18,
     backgroundColor: '#0066FF', borderWidth: 3, borderColor: '#fff',

@@ -1,4 +1,4 @@
-// single source of truth for pin categories
+// the one place that defines pin categories
 // "color" is the saturated text/border colour, "bg" is the
 //  fill behind it (used for the picker chips, detail pill, and map dot).
 // keep the ids in sync with VALID_TAGS in meetu-backend/eventTags.js

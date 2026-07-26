@@ -1,5 +1,5 @@
-// authoritative reward catalog — id + cost only, since this is what the
-// server trusts when deducting points. never trust a cost sent by the client.
+// the real list of rewards and their costs, since this is what the
+// server trusts when taking off points. never trust a cost sent by the client.
 // keep ids/costs in sync with the display copy in meetu-frontend/rewards.js
 const REWARDS = [
   { id: 'grab10', cost: 1500 },

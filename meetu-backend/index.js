@@ -39,18 +39,18 @@ app.use('/api/pins', requireAuth);
 app.use('/api/rewards', requireAuth);
 
 // how long a pin stays alive after its scheduled eventTime before it's treated
-// as expired and hidden from GET /api/pins (rows are kept, not deleted — a
+// as expired and hidden from GET /api/pins (rows are kept, not deleted, since a
 // future post/profile feature may still want to reference an expired event)
 const EVENT_LIFESPAN_HOURS = 3;
 
-// a single user can only host this many non-expired events at once — keeps
+// a single user can only host this many non-expired events at once, this keeps
 // the map from being flooded with pins from a small number of overactive
 // hosts at the expense of actual variety
 const MAX_HOSTED_EVENTS = 2;
 
 // shapes a pin for a specific viewer: hides description/eventTime/expiresAt for
 // private events the viewer hasn't been admitted to (expiresAt is derived from
-// eventTime, so it has to be redacted too or it leaks the hidden eventTime),
+// eventTime, so it has to be hidden too or it gives away the hidden eventTime),
 // and only exposes the raw attendees/pendingRequests lists to the host
 // (everyone else gets counts/flags)
 function serializeEvent(event, viewerId) {
@@ -197,11 +197,11 @@ app.post('/api/pins/:id/join', async (req, res) => {
   }
 });
 
-// points awarded for a single successful check-in — flat for now, both the
+// points awarded for a single successful check-in, flat for now, both the
 // attendee and the host get the same amount
 const CHECKIN_POINTS = 100;
 
-// get-or-create the host's check-in code for this event — calling it again
+// get-or-create the host's check-in code for this event: calling it again
 // just returns the existing code instead of generating a new one, so it
 // doesn't invalidate anything an attendee is already mid-typing
 app.post('/api/pins/:id/checkin-code', async (req, res) => {
@@ -217,7 +217,7 @@ app.post('/api/pins/:id/checkin-code', async (req, res) => {
       return res.json({ code: event.checkInCode });
     }
 
-    // 6-digit numeric code — easy to read aloud and type on a phone keyboard
+    // 6-digit numeric code, easy to read aloud and type on a phone keyboard
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     await prisma.event.update({ where: { id: pinId }, data: { checkInCode: code } });
     res.json({ code });
@@ -227,7 +227,7 @@ app.post('/api/pins/:id/checkin-code', async (req, res) => {
   }
 });
 
-// attendee redeems the host's code — awards the attendee points, and awards
+// attendee redeems the host's code: awards the attendee points, and awards
 // the host points too the first time anyone successfully checks in (proof
 // the session actually happened, not just that a code was generated)
 app.post('/api/pins/:id/checkin', async (req, res) => {
@@ -342,8 +342,8 @@ app.delete('/api/pins/:id', async (req, res) => {
 
 // POST: redeem points for a reward. the cost is always looked up from the
 // server's own catalog (REWARDS), never trusted from the client. the update
-// is conditioned on points >= cost in the same query, so two rapid taps can't
-// both succeed and double-spend the same points
+// only goes through if points >= cost in that same query, so two rapid taps can't
+// both succeed and spend the same points twice
 app.post('/api/rewards/claim', async (req, res) => {
   const userId = req.user.id;
   const { rewardId } = req.body;
@@ -369,11 +369,11 @@ app.post('/api/rewards/claim', async (req, res) => {
   }
 });
 
-// GET: events the caller is hosting, and events they've joined as a guest —
-// powers the profile page's hosting/attending lists and stat counts. this is
+// GET: events the caller is hosting, and events they've joined as a guest,
+// this powers the profile page's hosting/attending lists and stat counts. this is
 // always scoped to the caller's own verified id (never a client-supplied
 // param), and since every returned event either has them as host or as an
-// admitted attendee, nothing here ever needs redaction
+// admitted attendee, nothing here ever needs to be hidden
 // registered before /api/profile/:userId below so express doesn't match
 // "events" as a :userId value
 app.get('/api/profile/events', requireAuth, async (req, res) => {
@@ -441,7 +441,7 @@ app.post('/api/profile', async (req, res) => {
     lookingFor,
   } = req.body;
 
-  // validate required fields (compulsory, non nullable in db)
+  // validate required fields (compulsory, can't be empty in the database)
   if (!userId || !username || !age || !faculty || !degree || !year) {
     return res.status(400).json({ error: "Missing required fields" });
   }
