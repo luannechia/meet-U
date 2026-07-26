@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   StyleSheet, View, Text, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, SafeAreaView,
+  ActivityIndicator, Alert, SafeAreaView, Modal, TextInput,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
@@ -9,6 +9,7 @@ import { supabase } from './supabase';
 import { BACKEND_URL } from './config';
 import { authHeaders } from './authHeaders';
 import { getTagInfo } from './eventTags';
+import PointsBadge from './PointsBadge';
 
 // placeholder for profile photo until we implement image upload
 function PhotoPlaceholder({ username }) {
@@ -35,12 +36,15 @@ function ChipRow({ items }) {
 }
 
 // a single row in the hosting/attending lists — tag colour dot + title + date,
-// with a muted "Past" label once the event's scheduled time has gone by
-function EventRow({ event }) {
+// with a muted "Past" label once the event's scheduled time has gone by.
+// tappable (onPress) for rows that open the check-in modal; a statusLabel
+// (e.g. "Checked in") replaces that interaction once it's no longer needed
+function EventRow({ event, onPress, statusLabel }) {
   const tagInfo = getTagInfo(event.tag);
   const isPast = event.eventTime ? new Date(event.eventTime) < new Date() : false;
+  const Wrapper = onPress ? TouchableOpacity : View;
   return (
-    <View style={styles.eventRow}>
+    <Wrapper style={styles.eventRow} onPress={onPress}>
       <View style={[styles.eventTagDot, { backgroundColor: tagInfo.color }]} />
       <View style={styles.eventRowText}>
         <Text style={styles.eventTitle} numberOfLines={1}>{event.title}</Text>
@@ -51,7 +55,8 @@ function EventRow({ event }) {
           {isPast ? ' · Past' : ''}
         </Text>
       </View>
-    </View>
+      {statusLabel ? <Text style={styles.eventStatusLabel}>{statusLabel}</Text> : null}
+    </Wrapper>
   );
 }
 
@@ -65,14 +70,18 @@ function sortEvents(events) {
   return [...upcoming, ...past];
 }
 
-function EventListSection({ title, events, emptyText }) {
+// getRowProps(event) returns { onPress, statusLabel } for that row — lets
+// Hosting and Attending wire up different tap behaviour for the same list UI
+function EventListSection({ title, events, emptyText, getRowProps }) {
   return (
     <View style={[styles.card, styles.sectionSpacing]}>
       <Text style={styles.sectionLabel}>{title}</Text>
       {events.length === 0 ? (
         <Text style={styles.emptyText}>{emptyText}</Text>
       ) : (
-        sortEvents(events).map(event => <EventRow key={event.id} event={event} />)
+        sortEvents(events).map(event => (
+          <EventRow key={event.id} event={event} {...(getRowProps ? getRowProps(event) : {})} />
+        ))
       )}
     </View>
   );
@@ -83,6 +92,16 @@ export default function ProfileScreen({ userId }) {
   const [profile, setProfile] = useState(null);
   const [eventsData, setEventsData] = useState({ hosted: [], attending: [] });
   const [loading, setLoading] = useState(true);
+
+  // check-in modal state — shared between the host ("view code") and
+  // attendee ("enter code") flows, switched on via checkInMode
+  const [checkInModalVisible, setCheckInModalVisible] = useState(false);
+  const [checkInMode, setCheckInMode] = useState(null); // 'host' | 'attendee'
+  const [checkInEvent, setCheckInEvent] = useState(null);
+  const [hostCode, setHostCode] = useState(null);
+  const [hostCodeLoading, setHostCodeLoading] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [checkInSubmitting, setCheckInSubmitting] = useState(false);
 
   // fetch profile every time this tab comes into focus
   // useFocusEffect ensures the profile refreshes after editing
@@ -137,6 +156,63 @@ export default function ProfileScreen({ userId }) {
     navigation.navigate('ProfileSetup', { userId, existingProfile: profile });
   };
 
+  // host taps a hosting row — fetch (or generate) the code to show them
+  const openHostCheckIn = async (event) => {
+    setCheckInMode('host');
+    setCheckInEvent(event);
+    setHostCode(null);
+    setCheckInModalVisible(true);
+    setHostCodeLoading(true);
+    try {
+      const response = await axios.post(
+        `${BACKEND_URL}/api/pins/${event.id}/checkin-code`, {}, { headers: await authHeaders() }
+      );
+      setHostCode(response.data.code);
+    } catch (error) {
+      console.error('Failed to get check-in code:', error);
+      Alert.alert('Error', 'Could not load the check-in code.');
+      setCheckInModalVisible(false);
+    } finally {
+      setHostCodeLoading(false);
+    }
+  };
+
+  // attendee taps an attending row that hasn't been checked into yet
+  const openAttendeeCheckIn = (event) => {
+    setCheckInMode('attendee');
+    setCheckInEvent(event);
+    setCodeInput('');
+    setCheckInModalVisible(true);
+  };
+
+  const handleSubmitCode = async () => {
+    if (!codeInput.trim()) {
+      Alert.alert('Error', 'Enter the code the host gave you.');
+      return;
+    }
+    setCheckInSubmitting(true);
+    try {
+      const response = await axios.post(
+        `${BACKEND_URL}/api/pins/${checkInEvent.id}/checkin`,
+        { code: codeInput.trim() },
+        { headers: await authHeaders() }
+      );
+      const { pointsAwarded, event: updatedEvent } = response.data;
+      setEventsData(prev => ({
+        ...prev,
+        attending: prev.attending.map(e => (e.id === updatedEvent.id ? updatedEvent : e)),
+      }));
+      setProfile(prev => ({ ...prev, points: (prev.points ?? 0) + pointsAwarded }));
+      setCheckInModalVisible(false);
+      Alert.alert('Checked in!', `You earned ${pointsAwarded} points.`);
+    } catch (error) {
+      const msg = error.response?.data?.error || 'Could not check in.';
+      Alert.alert('Error', msg);
+    } finally {
+      setCheckInSubmitting(false);
+    }
+  };
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -162,6 +238,9 @@ export default function ProfileScreen({ userId }) {
           <PhotoPlaceholder username={profile.username} />
           <Text style={styles.username}>{profile.username}</Text>
           {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+          <View style={styles.pointsBadgeWrap}>
+            <PointsBadge points={profile.points} />
+          </View>
 
           {/* stat counts double as a lightweight participation signal —
               friends is a placeholder until the connections feature exists */}
@@ -217,12 +296,18 @@ export default function ProfileScreen({ userId }) {
           title="Hosting"
           events={eventsData.hosted}
           emptyText="You haven't hosted any events yet."
+          getRowProps={(event) => ({ onPress: () => openHostCheckIn(event) })}
         />
 
         <EventListSection
           title="Attending"
           events={eventsData.attending}
           emptyText="You haven't joined any events yet."
+          getRowProps={(event) => (
+            event.hasCheckedIn
+              ? { statusLabel: 'Checked in' }
+              : { onPress: () => openAttendeeCheckIn(event) }
+          )}
         />
 
         {/* Posts feature doesn't exist yet — placeholder so the layout is ready for it */}
@@ -244,6 +329,63 @@ export default function ProfileScreen({ userId }) {
         </TouchableOpacity>
 
       </ScrollView>
+
+      {/* check-in modal — host sees the code to read out, attendee enters it */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={checkInModalVisible}
+        onRequestClose={() => setCheckInModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            {checkInMode === 'host' ? (
+              <>
+                <Text style={styles.modalTitle}>Check-in code</Text>
+                <Text style={styles.modalSubtitle}>{checkInEvent?.title}</Text>
+                {hostCodeLoading ? (
+                  <ActivityIndicator size="small" color="#0066FF" style={styles.codeDisplaySpacing} />
+                ) : (
+                  <Text style={styles.codeDisplay}>{hostCode}</Text>
+                )}
+                <Text style={styles.modalHint}>
+                  Share this code with attendees in person — everyone who checks in earns 100 points, and so do you once the first person does.
+                </Text>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setCheckInModalVisible(false)}>
+                  <Text style={styles.cancelBtnText}>Close</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={styles.modalTitle}>Enter check-in code</Text>
+                <Text style={styles.modalSubtitle}>{checkInEvent?.title}</Text>
+                <TextInput
+                  style={styles.codeInput}
+                  placeholder="6-digit code"
+                  value={codeInput}
+                  onChangeText={setCodeInput}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholderTextColor="#999"
+                  autoFocus
+                />
+                <View style={styles.btnRow}>
+                  <TouchableOpacity style={styles.cancelBtn} onPress={() => setCheckInModalVisible(false)}>
+                    <Text style={styles.cancelBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.confirmBtn, checkInSubmitting && styles.confirmBtnDisabled]}
+                    onPress={handleSubmitCode}
+                    disabled={checkInSubmitting}
+                  >
+                    <Text style={styles.confirmBtnText}>{checkInSubmitting ? 'Checking in...' : 'Check in'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -280,6 +422,7 @@ const styles = StyleSheet.create({
   },
   username: { fontSize: 22, fontWeight: 'bold', color: '#1A1A2E', textAlign: 'center', marginBottom: 6 },
   bio: { fontSize: 14, color: '#666', textAlign: 'center', marginBottom: 8 },
+  pointsBadgeWrap: { marginTop: 4 },
   divider: { height: 1, backgroundColor: '#F0F0F0', marginVertical: 16 },
   sectionSpacing: { marginTop: 16 },
 
@@ -296,6 +439,7 @@ const styles = StyleSheet.create({
   eventRowText: { flex: 1 },
   eventTitle: { fontSize: 14, fontWeight: '600', color: '#1A1A2E' },
   eventMeta: { fontSize: 12, color: '#999', marginTop: 2 },
+  eventStatusLabel: { fontSize: 12, color: '#34C759', fontWeight: '600' },
 
   // posts placeholder
   comingSoonBox: {
@@ -326,4 +470,40 @@ const styles = StyleSheet.create({
   editButtonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   logoutButton: { alignItems: 'center', marginTop: 16, padding: 12 },
   logoutText: { color: '#FF3B30', fontSize: 14, fontWeight: '500' },
+
+  // check-in modal
+  modalOverlay: {
+    flex: 1, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  modalContent: {
+    width: '88%', padding: 24, backgroundColor: '#fff', borderRadius: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2, shadowRadius: 8, elevation: 5,
+  },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#1A1A2E', marginBottom: 4, textAlign: 'center' },
+  modalSubtitle: { fontSize: 14, color: '#999', marginBottom: 16, textAlign: 'center' },
+  codeDisplay: {
+    fontSize: 36, fontWeight: '800', color: '#0066FF', textAlign: 'center',
+    letterSpacing: 6, marginBottom: 16,
+  },
+  codeDisplaySpacing: { marginBottom: 16 },
+  modalHint: { fontSize: 13, color: '#999', textAlign: 'center', lineHeight: 18, marginBottom: 20 },
+  codeInput: {
+    borderWidth: 1, borderColor: '#DDD', borderRadius: 8, padding: 12,
+    fontSize: 20, fontWeight: '700', color: '#1A1A2E', backgroundColor: '#F9F9F9',
+    textAlign: 'center', letterSpacing: 4, marginBottom: 16,
+  },
+  btnRow: { flexDirection: 'row', gap: 10 },
+  cancelBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#F0F0F0', alignItems: 'center',
+  },
+  cancelBtnText: { color: '#333', fontWeight: '600', fontSize: 14 },
+  confirmBtn: {
+    flex: 1, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: '#0066FF', alignItems: 'center',
+  },
+  confirmBtnDisabled: { opacity: 0.6 },
+  confirmBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
 });
