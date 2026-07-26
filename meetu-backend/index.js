@@ -41,6 +41,11 @@ app.use('/api/pins', requireAuth);
 // future post/profile feature may still want to reference an expired event)
 const EVENT_LIFESPAN_HOURS = 3;
 
+// a single user can only host this many non-expired events at once — keeps
+// the map from being flooded with pins from a small number of overactive
+// hosts at the expense of actual variety
+const MAX_HOSTED_EVENTS = 2;
+
 // shapes a pin for a specific viewer: hides description/eventTime/expiresAt for
 // private events the viewer hasn't been admitted to (expiresAt is derived from
 // eventTime, so it has to be redacted too or it leaks the hidden eventTime),
@@ -105,6 +110,24 @@ app.post('/api/pins', async (req, res) => {
 
   if (!title || !latitude || !longitude) {
     return res.status(400).json({ error: "Missing required fields: title, latitude, longitude" });
+  }
+
+  // enforce the per-host active-event cap before doing anything else
+  try {
+    const activeHostedCount = await prisma.event.count({
+      where: {
+        userId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+    });
+    if (activeHostedCount >= MAX_HOSTED_EVENTS) {
+      return res.status(400).json({
+        error: `You can only host ${MAX_HOSTED_EVENTS} events at a time. Wait for one to end or delete one to create another.`,
+      });
+    }
+  } catch (error) {
+    console.error("Failed to check hosted event count:", error);
+    return res.status(500).json({ error: "Failed to verify hosting limit" });
   }
 
   const resolvedTag = VALID_TAGS.includes(tag) ? tag : DEFAULT_TAG;

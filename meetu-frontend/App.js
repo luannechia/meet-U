@@ -205,7 +205,8 @@ function MapScreen({ userId, navigation }) {
       setPins(prev => [...prev, response.data]);
     } catch (error) {
       console.error("Failed to save pin:", error);
-      Alert.alert("Error", "Could not save pin. Is the backend running?");
+      const msg = error.response?.data?.error || "Could not save pin. Is the backend running?";
+      Alert.alert("Error", msg);
     }
   };
 
