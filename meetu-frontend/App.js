@@ -30,15 +30,19 @@ import { useUnreadCount } from './useUnreadCount';
 // links to backend api
 const BACKEND_URL = `${BASE_URL}/api/pins`;
 
-// turns a future timestamp into a short "Xh Ym left" style countdown string
-const formatCountdown = (expiresAtIso, nowMs) => {
-  if (!expiresAtIso) return null;
-  const msLeft = new Date(expiresAtIso).getTime() - nowMs;
-  if (msLeft <= 0) return 'Expired';
-  const totalMinutes = Math.floor(msLeft / 60000);
-  const hours = Math.floor(totalMinutes / 60);
+// counts down to when the event starts, so anyone looking at a pin can see
+// how soon it's happening; returns null once it's already started
+const formatStartCountdown = (eventTimeIso, nowMs) => {
+  if (!eventTimeIso) return null;
+  const msUntil = new Date(eventTimeIso).getTime() - nowMs;
+  if (msUntil <= 0) return null;
+  const totalMinutes = Math.floor(msUntil / 60000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
   const minutes = totalMinutes % 60;
-  return hours > 0 ? `${hours}h ${minutes}m left` : `${minutes}m left`;
+  if (days > 0) return `Starts in ${days}d ${hours}h`;
+  if (hours > 0) return `Starts in ${hours}h ${minutes}m`;
+  return `Starts in ${minutes}m`;
 };
 
 // matches "1.2966, 103.7764" style raw coordinate input so it can skip converting the text into coordinates
@@ -483,7 +487,7 @@ function MapScreen({ userId, navigation }) {
               />
             </View>
 
-            <Text style={styles.fieldLabel}>When</Text>
+            <Text style={styles.fieldLabel}>When will the event be hosted</Text>
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.dateTimeBtn} onPress={() => setShowDatePicker(true)}>
                 <Text style={styles.dateTimeBtnText}>
@@ -585,10 +589,12 @@ function MapScreen({ userId, navigation }) {
                       </Text>
                     ) : null}
 
-                    {selectedPin.expiresAt ? (
+                    {formatStartCountdown(selectedPin.eventTime, now) ? (
                       <View style={styles.timerRow}>
-                        <Ionicons name="time-outline" size={13} color="#888" />
-                        <Text style={styles.timerText}>{formatCountdown(selectedPin.expiresAt, now)}</Text>
+                        <Ionicons name="hourglass-outline" size={13} color="#0066FF" />
+                        <Text style={[styles.timerText, styles.startTimerText]}>
+                          {formatStartCountdown(selectedPin.eventTime, now)}
+                        </Text>
                       </View>
                     ) : null}
                   </>
@@ -874,6 +880,7 @@ const styles = StyleSheet.create({
   detailEventTime: { fontSize: 13, fontWeight: '600', color: '#555', marginBottom: 8 },
   timerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
   timerText: { fontSize: 12, color: '#888', fontWeight: '600' },
+  startTimerText: { color: '#0066FF' },
   detailSpots: { fontSize: 13, fontWeight: '600', color: '#0066FF', marginBottom: 8 },
   attendeeDots: { flexDirection: 'row', gap: 6, marginBottom: 20 },
   dot: { width: 12, height: 12, borderRadius: 6 },
