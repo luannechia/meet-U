@@ -284,8 +284,7 @@ export default function ProfileScreen({ userId }) {
             <PointsBadge points={profile.points} />
           </View>
 
-          {/* stat counts double as a lightweight participation signal —
-              friends is a placeholder until the connections feature exists */}
+          {/* stat counts double as a lightweight participation signal */}
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <Text style={styles.statNumber}>{eventsData.hosted.length}</Text>
@@ -295,11 +294,6 @@ export default function ProfileScreen({ userId }) {
             <View style={styles.statItem}>
               <Text style={styles.statNumber}>{eventsData.attending.length}</Text>
               <Text style={styles.statLabel}>Attending</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>—</Text>
-              <Text style={styles.statLabel}>Friends</Text>
             </View>
           </View>
 
