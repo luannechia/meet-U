@@ -598,5 +598,7 @@ app.get('/api/match/:userId', async (req, res) => {
   }
 });
 
-const PORT = 5050;
+// cloud hosts like Render assign the port dynamically via this env var,
+// 5050 is just the local dev fallback
+const PORT = process.env.PORT || 5050;
 app.listen(PORT, () => console.log(`🚀 SIXSEVEN RAHHHHHHH!!! 🚀 Server kitchen is hot and running on port ${PORT}`));
