@@ -177,14 +177,15 @@ export default function ProfileScreen({ userId }) {
     }
   };
 
-  // merges an approve/deny response into local state and drops the acted-on
-  // requester from the pending list shown in the modal (the approve/deny
-  // endpoints don't return pendingRequestProfiles, so we keep the existing
-  // resolved usernames and just filter out the one that was just handled)
-  const applyHostedEventUpdate = (updatedEvent, requesterId) => {
+  // merges an approve/deny/remove response into local state and drops the
+  // acted-on person from whichever list they were shown in (the backend
+  // doesn't return pendingRequestProfiles/attendeeProfiles, so we keep the
+  // existing resolved usernames and just filter out the one just handled)
+  const applyHostedEventUpdate = (updatedEvent, actedOnUserId) => {
     const merged = {
       ...updatedEvent,
-      pendingRequestProfiles: (checkInEvent?.pendingRequestProfiles || []).filter(p => p.userId !== requesterId),
+      pendingRequestProfiles: (checkInEvent?.pendingRequestProfiles || []).filter(p => p.userId !== actedOnUserId),
+      attendeeProfiles: (checkInEvent?.attendeeProfiles || []).filter(p => p.userId !== actedOnUserId),
     };
     setCheckInEvent(merged);
     setEventsData(prev => ({
@@ -217,6 +218,32 @@ export default function ProfileScreen({ userId }) {
     } catch (error) {
       Alert.alert('Error', error.response?.data?.error || 'Could not deny request.');
     }
+  };
+
+  const handleRemoveAttendee = (targetUserId, username) => {
+    Alert.alert(
+      'Remove attendee',
+      `Remove ${username} from this event? This can't be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const response = await axios.post(
+                `${BACKEND_URL}/api/pins/${checkInEvent.id}/remove-attendee`,
+                { userId: targetUserId },
+                { headers: await authHeaders() }
+              );
+              applyHostedEventUpdate(response.data, targetUserId);
+            } catch (error) {
+              Alert.alert('Error', error.response?.data?.error || 'Could not remove attendee.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   // attendee taps an attending row that hasn't been checked into yet
@@ -402,6 +429,23 @@ export default function ProfileScreen({ userId }) {
                             <Text style={styles.approveBtnText}>Approve</Text>
                           </TouchableOpacity>
                         </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                {checkInEvent?.attendeeProfiles?.length > 0 && (
+                  <View style={styles.pendingSection}>
+                    <Text style={styles.pendingSectionTitle}>Attendees</Text>
+                    {checkInEvent.attendeeProfiles.map(attendee => (
+                      <View key={attendee.userId} style={styles.pendingRow}>
+                        <Text style={styles.pendingUsername} numberOfLines={1}>{attendee.username}</Text>
+                        <TouchableOpacity
+                          style={styles.denyBtn}
+                          onPress={() => handleRemoveAttendee(attendee.userId, attendee.username)}
+                        >
+                          <Text style={styles.denyBtnText}>Remove</Text>
+                        </TouchableOpacity>
                       </View>
                     ))}
                   </View>

@@ -8,6 +8,16 @@ import axios from 'axios';
 import { startChat } from './startChat';
 import { BACKEND_URL } from './config';
 
+// how many matches are shown at once; the rest are never fetched into view
+// at all, not just hidden, so refreshing shows a genuinely new set of people
+const VISIBLE_MATCH_LIMIT = 3;
+
+// picks VISIBLE_MATCH_LIMIT random matches out of the full match list, then
+// sorts just that handful by compatibility so the best of the batch is first
+const pickVisibleMatches = (allMatches) => {
+  const shuffled = [...allMatches].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, VISIBLE_MATCH_LIMIT).sort((a, b) => b.compatibility - a.compatibility);
+};
 
 // colour for the compatibility arc, green at 80+, blue at 50+, grey below 50 for more intuitive user experience
 const compatColour = (pct) => {
@@ -98,7 +108,11 @@ function MatchCard({ item, currentUserId, navigation }) {
 }
 
 export default function MatchScreen({ userId, navigation }) {
-  const [matches, setMatches] = useState([]);
+  // visibleMatches is the only thing ever rendered, a random subset of
+  // whatever the backend returned; totalMatchCount is kept just for the
+  // "3 of 12" header text, the other 9 are never rendered at all
+  const [visibleMatches, setVisibleMatches] = useState([]);
+  const [totalMatchCount, setTotalMatchCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -107,7 +121,8 @@ export default function MatchScreen({ userId, navigation }) {
     try {
       setError(null);
       const { data } = await axios.get(`${BACKEND_URL}/api/match/${userId}`);
-      setMatches(data);
+      setTotalMatchCount(data.length);
+      setVisibleMatches(pickVisibleMatches(data));
     } catch (err) {
       console.error('Failed to fetch matches:', err);
       setError('Could not load matches. Is the backend running?');
@@ -156,13 +171,15 @@ export default function MatchScreen({ userId, navigation }) {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Match</Text>
         <Text style={styles.headerSub}>
-          {matches.length > 0
-            ? `${matches.length} people you'll click with`
-            : 'No matches yet'}
+          {totalMatchCount === 0
+            ? 'No matches yet'
+            : totalMatchCount > VISIBLE_MATCH_LIMIT
+            ? `Showing ${visibleMatches.length} of ${totalMatchCount}, pull to refresh for a new set`
+            : `${totalMatchCount} people you'll click with`}
         </Text>
       </View>
 
-      {matches.length === 0 ? (
+      {visibleMatches.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyEmoji}>🔍</Text>
           <Text style={styles.emptyTitle}>No matches found</Text>
@@ -172,7 +189,7 @@ export default function MatchScreen({ userId, navigation }) {
         </View>
       ) : (
         <FlatList
-          data={matches}
+          data={visibleMatches}
           keyExtractor={(item) => item.userId}
           renderItem={({ item }) => (
             <MatchCard item={item} currentUserId={userId} navigation={navigation} />
