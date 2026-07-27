@@ -28,6 +28,18 @@
     },
     "plugins": [
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "00f03ad3-b9cf-4aa4-a11b-a62c2945301e"
+      }
+    },
+    "owner": "luanne67",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/00f03ad3-b9cf-4aa4-a11b-a62c2945301e"
+    }
   }
 }
