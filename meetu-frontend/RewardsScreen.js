@@ -55,7 +55,7 @@ export default function RewardsScreen({ userId }) {
   const fetchPoints = async () => {
     setLoading(true);
     try {
-      const response = await axios.get(`${BACKEND_URL}/api/profile/${userId}`);
+      const response = await axios.get(`${BACKEND_URL}/api/profile/${userId}`, { headers: await authHeaders() });
       setPoints(response.data.points ?? 0);
     } catch (error) {
       console.error('Failed to fetch points:', error);

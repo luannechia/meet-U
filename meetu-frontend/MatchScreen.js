@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
 import { startChat } from './startChat';
 import { BACKEND_URL } from './config';
+import { authHeaders } from './authHeaders';
 
 // how many matches are shown at once; the rest are never fetched into view
 // at all, not just hidden, so refreshing shows a genuinely new set of people
@@ -120,7 +121,7 @@ export default function MatchScreen({ userId, navigation }) {
   const fetchMatches = async () => {
     try {
       setError(null);
-      const { data } = await axios.get(`${BACKEND_URL}/api/match/${userId}`);
+      const { data } = await axios.get(`${BACKEND_URL}/api/match/${userId}`, { headers: await authHeaders() });
       setTotalMatchCount(data.length);
       setVisibleMatches(pickVisibleMatches(data));
     } catch (err) {
