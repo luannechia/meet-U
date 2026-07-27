@@ -580,7 +580,7 @@ function MapScreen({ userId, navigation }) {
               })}
             </View>
 
-            <Text style={styles.fieldLabel}>Number of spots</Text>
+            <Text style={styles.fieldLabel}>Number of spots including the host</Text>
             <TextInput
               style={styles.inputField}
               placeholder="e.g. 4"
@@ -699,9 +699,9 @@ function MapScreen({ userId, navigation }) {
 
                     {selectedPin.eventTime ? (
                       <Text style={styles.detailEventTime}>
-                        📅 {new Date(selectedPin.eventTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                        Date: {new Date(selectedPin.eventTime).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                         {'  '}
-                        🕒 {new Date(selectedPin.eventTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        Time: {new Date(selectedPin.eventTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </Text>
                     ) : null}
 
