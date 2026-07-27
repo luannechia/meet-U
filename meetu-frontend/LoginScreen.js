@@ -60,6 +60,7 @@ export default function LoginScreen({ onLoginSuccess }) {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>MeetU</Text>
+      <Text style={styles.slogan}>nice to meetU</Text>
 
       <TextInput
         style={styles.input}
@@ -97,14 +98,20 @@ const styles = StyleSheet.create({
     padding: 20, 
     backgroundColor: '#fff' 
   },
-  title: { 
-    fontSize: 32, 
-    fontWeight: 'bold', 
-    textAlign: 'center', 
-    marginBottom: 40, 
-    color: '#333' 
+  title: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 4,
+    color: '#333'
   },
-  input: { 
+  slogan: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 40,
+    color: '#999',
+  },
+  input: {
     borderWidth: 1, 
     borderColor: '#ccc', 
     padding: 15, 
