@@ -863,7 +863,7 @@ function MainTabs({ route }) {
 function LoginScreenWrapper({ navigation }) {
   const handleLoginSuccess = async (userId) => {
     try {
-      await axios.get(`${BASE_URL}/api/profile/${userId}`);
+      await axios.get(`${BASE_URL}/api/profile/${userId}`, { headers: await authHeaders() });
       navigation.replace('MainTabs', { userId });
     } catch (error) {
       if (error.response?.status === 404) {

@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import axios from 'axios';
 import { BACKEND_URL } from './config';
+import { authHeaders } from './authHeaders';
 
 // hardcoded nus data here so the data stays consistent for easier score based matchmaking
 const FACULTIES = [
@@ -149,10 +150,10 @@ export default function ProfileSetupScreen({ navigation, route }) {
     try {
       if (isEditing) {
         // update existing profile
-        await axios.put(`${BACKEND_URL}/api/profile/${userId}`, payload);
+        await axios.put(`${BACKEND_URL}/api/profile/${userId}`, payload, { headers: await authHeaders() });
       } else {
         // create new profile
-        await axios.post(`${BACKEND_URL}/api/profile`, payload);
+        await axios.post(`${BACKEND_URL}/api/profile`, payload, { headers: await authHeaders() });
       }
       // go back to main tabs, ProfileScreen will refresh via useFocusEffect
       navigation.replace('MainTabs', { userId });

@@ -37,6 +37,8 @@ app.use(express.json());
 // server-verified identity of the caller (never trust a userId from the client)
 app.use('/api/pins', requireAuth);
 app.use('/api/rewards', requireAuth);
+app.use('/api/profile', requireAuth);
+app.use('/api/match', requireAuth);
 
 // how long a pin stays alive after its scheduled eventTime before it's treated
 // as expired and hidden from GET /api/pins (rows are kept, not deleted, since a
@@ -113,7 +115,9 @@ app.post('/api/pins', async (req, res) => {
   const userId = req.user.id;
   const { title, latitude, longitude, description, maxPax, isPrivate, eventTime, tag } = req.body;
 
-  if (!title || !latitude || !longitude) {
+  // typeof checks rather than falsy checks, since a pin at exactly 0 latitude
+  // or longitude is a real, valid location and would otherwise get rejected
+  if (!title || typeof latitude !== 'number' || typeof longitude !== 'number') {
     return res.status(400).json({ error: "Missing required fields: title, latitude, longitude" });
   }
 
@@ -406,7 +410,7 @@ app.post('/api/rewards/claim', async (req, res) => {
 // admitted attendee, nothing here ever needs to be hidden
 // registered before /api/profile/:userId below so express doesn't match
 // "events" as a :userId value
-app.get('/api/profile/events', requireAuth, async (req, res) => {
+app.get('/api/profile/events', async (req, res) => {
   const userId = req.user.id;
   try {
     const [hosted, attending] = await Promise.all([
@@ -458,6 +462,9 @@ app.get('/api/profile/events', requireAuth, async (req, res) => {
 
 // GET: check if a profile exists for this user
 // ysed after login to decide: go to Landing (has profile) or ProfileSetup (no profile)
+// intentionally not restricted to the caller's own id, callers also use this
+// to look up other users' display info (e.g. the chat list showing usernames),
+// requireAuth above just makes sure the caller is a logged in user at all
 app.get('/api/profile/:userId', async (req, res) => {
   const { userId } = req.params;
   try {
@@ -475,15 +482,16 @@ app.get('/api/profile/:userId', async (req, res) => {
 // POST: create a new profile after first login
 // expects all profile fields in the request body
 app.post('/api/profile', async (req, res) => {
+  const userId = req.user.id;
   const {
-    userId, username, bio, age, faculty, degree, year,
+    username, bio, age, faculty, degree, year,
     hobbies, interests,
     prefAgeMin, prefAgeMax, prefFaculty, prefYear, prefHobbies, prefInterests,
     lookingFor,
   } = req.body;
 
   // validate required fields (compulsory, can't be empty in the database)
-  if (!userId || !username || !age || !faculty || !degree || !year) {
+  if (!username || !age || !faculty || !degree || !year) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
@@ -515,6 +523,7 @@ app.post('/api/profile', async (req, res) => {
 // PUT: update an existing profile
 app.put('/api/profile/:userId', async (req, res) => {
   const { userId } = req.params;
+  if (userId !== req.user.id) return res.status(403).json({ error: "You can only update your own profile" });
   const {
     username, bio, age, faculty, degree, year,
     hobbies, interests,
@@ -550,6 +559,7 @@ app.put('/api/profile/:userId', async (req, res) => {
 // ranked matches
 app.get('/api/match/:userId', async (req, res) => {
   const { userId } = req.params;
+  if (userId !== req.user.id) return res.status(403).json({ error: "You can only view your own matches" });
 
   try {
     const me = await prisma.profile.findUnique({ where: { userId } });

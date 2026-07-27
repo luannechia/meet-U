@@ -7,6 +7,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from './supabase';
 import axios from 'axios';
 import { BACKEND_URL } from './config';
+import { authHeaders } from './authHeaders';
 
 export default function ChatsScreen({ userId, navigation }) {
   const [conversations, setConversations] = useState([]);
@@ -41,7 +42,7 @@ export default function ChatsScreen({ userId, navigation }) {
         // fetch the other user's username from our backend profile API
         let otherUsername = 'Unknown';
         try {
-          const { data: profileData } = await axios.get(`${BACKEND_URL}/api/profile/${otherId}`);
+          const { data: profileData } = await axios.get(`${BACKEND_URL}/api/profile/${otherId}`, { headers: await authHeaders() });
           otherUsername = profileData?.username ?? 'Unknown';
         } catch (e) {
           // if the profile is not found, keep 'Unknown'

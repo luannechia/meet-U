@@ -115,11 +115,12 @@ export default function ProfileScreen({ userId }) {
   const fetchProfileData = async () => {
     setLoading(true);
     try {
+      const authHeadersValue = await authHeaders();
       const [profileRes, eventsRes] = await Promise.all([
-        axios.get(`${BACKEND_URL}/api/profile/${userId}`),
+        axios.get(`${BACKEND_URL}/api/profile/${userId}`, { headers: authHeadersValue }),
         // events are extra info on top of the profile, so if this fails, fall back
         // to empty lists instead of blocking the whole page on it
-        axios.get(`${BACKEND_URL}/api/profile/events`, { headers: await authHeaders() })
+        axios.get(`${BACKEND_URL}/api/profile/events`, { headers: authHeadersValue })
           .catch(() => ({ data: { hosted: [], attending: [] } })),
       ]);
       setProfile(profileRes.data);
