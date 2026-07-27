@@ -1,3 +1,4 @@
-// NOTE!!! use your own ip address here, this is the only place where the ip address needs to be changed
-// yes sorry ip address is hardcoded right now we are working on it
-export const BACKEND_URL = 'http://192.168.0.7:5050';
+// pointed at the deployed backend so published EAS Updates work for testers
+// off your network; swap back to your own local ip (http://<your-ip>:5050)
+// if you want faster local dev without render's cold-start delay
+export const BACKEND_URL = 'https://meet-u-aa5z.onrender.com';
