@@ -314,6 +314,36 @@ app.post('/api/pins/:id/deny', async (req, res) => {
   }
 });
 
+// remove-attendee: host removes someone who already joined, for example a
+// fake or spam account that got into a public event with no approval step
+app.post('/api/pins/:id/remove-attendee', async (req, res) => {
+  const pinId = parseInt(req.params.id);
+  const hostId = req.user.id;
+  const { userId: targetUserId } = req.body;
+
+  if (!targetUserId) return res.status(400).json({ error: "Missing userId" });
+
+  try {
+    const event = await prisma.event.findUnique({ where: { id: pinId } });
+    if (!event) return res.status(404).json({ error: "Pin not found" });
+    if (event.userId !== hostId) return res.status(403).json({ error: "Only the host can remove attendees" });
+    if (targetUserId === hostId) return res.status(400).json({ error: "Hosts can't remove themselves this way" });
+    if (!event.attendees.includes(targetUserId)) return res.status(400).json({ error: "That user isn't an attendee" });
+
+    const updated = await prisma.event.update({
+      where: { id: pinId },
+      data: {
+        attendees: event.attendees.filter(id => id !== targetUserId),
+        checkedInAttendees: event.checkedInAttendees.filter(id => id !== targetUserId),
+      },
+    });
+    res.json(serializeEvent(updated, hostId));
+  } catch (error) {
+    console.error("Failed to remove attendee:", error);
+    res.status(500).json({ error: "Failed to remove attendee" });
+  }
+});
+
 // DELETE: delete a pin, only if it belongs to the requesting user
 app.delete('/api/pins/:id', async (req, res) => {
   const pinId = parseInt(req.params.id); // pin ID comes from the URL e.g. /api/pins/5
@@ -386,18 +416,29 @@ app.get('/api/profile/events', requireAuth, async (req, res) => {
 
     const serializedHosted = hosted.map(event => serializeEvent(event, userId));
 
-    // resolve pending requesters' usernames in one batch query, so the
-    // host's approve/deny UI can show names instead of raw ids
-    const pendingIds = [...new Set(serializedHosted.flatMap(e => e.pendingRequests || []))];
-    if (pendingIds.length > 0) {
+    // resolve pending requesters' and attendees' usernames in one batch
+    // query, so the host's approve/deny/remove UI can show names instead
+    // of raw ids
+    const idsToResolve = [...new Set(serializedHosted.flatMap(e => [
+      ...(e.pendingRequests || []),
+      ...(e.attendees || []),
+    ]))].filter(id => id !== userId);
+    if (idsToResolve.length > 0) {
       const profiles = await prisma.profile.findMany({
-        where: { userId: { in: pendingIds } },
+        where: { userId: { in: idsToResolve } },
         select: { userId: true, username: true },
       });
       const usernameById = Object.fromEntries(profiles.map(p => [p.userId, p.username]));
       serializedHosted.forEach(event => {
         if (event.pendingRequests?.length) {
           event.pendingRequestProfiles = event.pendingRequests.map(id => ({
+            userId: id,
+            username: usernameById[id] || 'Unknown user',
+          }));
+        }
+        const otherAttendeeIds = (event.attendees || []).filter(id => id !== userId);
+        if (otherAttendeeIds.length > 0) {
+          event.attendeeProfiles = otherAttendeeIds.map(id => ({
             userId: id,
             username: usernameById[id] || 'Unknown user',
           }));
