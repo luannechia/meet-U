@@ -48,6 +48,20 @@ const formatStartCountdown = (eventTimeIso, nowMs) => {
 // matches "1.2966, 103.7764" style raw coordinate input so it can skip converting the text into coordinates
 const COORDINATE_PATTERN = /^(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)$/;
 
+// preset distance choices for the radius filter, in km
+const RADIUS_OPTIONS = [1, 3, 5, 10];
+
+// straight-line distance in km between two lat/lng points, used to filter
+// pins by how far they are from the user
+const haversineKm = (lat1, lon1, lat2, lon2) => {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
 const MOCK_PINS = [
   { id: 'mock1', latitude: 1.2966, longitude: 103.7764, title: "NUS UTown Study Group", description: null, maxPax: 4, isPrivate: false, attendees: [], pendingRequests: [] },
   { id: 'mock2', latitude: 1.2945, longitude: 103.7730, title: "COM3 Coding Session", description: null, maxPax: 3, isPrivate: false, attendees: [], pendingRequests: [] },
@@ -79,6 +93,12 @@ function MapScreen({ userId, navigation }) {
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+
+  // filter modal state: empty tag list means no category restriction,
+  // null radius means no distance limit
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const [filterTags, setFilterTags] = useState([]);
+  const [filterRadiusKm, setFilterRadiusKm] = useState(null);
 
   // pin detail modal state
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -265,6 +285,19 @@ function MapScreen({ userId, navigation }) {
   const hasPending = selectedPin?.hasPending ?? false;
   const spotsLeft = selectedPin?.spotsLeft ?? 0;
 
+  // pins actually rendered on the map, narrowed down by the category and
+  // distance filters; mock/demo pins always show regardless of filter
+  const visiblePins = pins.filter(pin => {
+    if (pin.id.toString().startsWith('mock')) return true;
+    if (filterTags.length > 0 && !filterTags.includes(pin.tag)) return false;
+    if (filterRadiusKm != null && userLocation) {
+      const distanceKm = haversineKm(userLocation.latitude, userLocation.longitude, pin.latitude, pin.longitude);
+      if (distanceKm > filterRadiusKm) return false;
+    }
+    return true;
+  });
+  const filtersActive = filterTags.length > 0 || filterRadiusKm != null;
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -314,7 +347,7 @@ function MapScreen({ userId, navigation }) {
             fillColor="rgba(0, 102, 255, 0.1)"
           />
         )}
-        {pins.map(pin => {
+        {visiblePins.map(pin => {
           // mock pins have no real tag/ownership data, so they keep the plain default marker
           if (pin.id.toString().startsWith('mock')) {
             return (
@@ -367,6 +400,16 @@ function MapScreen({ userId, navigation }) {
         <Text style={styles.addPinFabText}>New Event</Text>
       </TouchableOpacity>
 
+      {/* filter button: narrows the map down by category and distance from the user */}
+      <TouchableOpacity
+        style={styles.filterFab}
+        onPress={() => setFilterModalVisible(true)}
+        accessibilityLabel="Filter events"
+      >
+        <Ionicons name="options-outline" size={20} color="#0066FF" />
+        {filtersActive && <View style={styles.filterActiveDot} />}
+      </TouchableOpacity>
+
       {/* location search modal */}
       <Modal
         animationType="slide"
@@ -410,6 +453,79 @@ function MapScreen({ userId, navigation }) {
             </View>
           </View>
         </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* filter modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={filterModalVisible}
+        onRequestClose={() => setFilterModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Filter events</Text>
+
+            <Text style={styles.fieldLabel}>Distance from you</Text>
+            <View style={styles.tagPickerRow}>
+              {RADIUS_OPTIONS.map(km => {
+                const selected = filterRadiusKm === km;
+                return (
+                  <TouchableOpacity
+                    key={km}
+                    style={[styles.radiusChip, selected && styles.radiusChipSelected]}
+                    onPress={() => setFilterRadiusKm(selected ? null : km)}
+                  >
+                    <Text style={[styles.radiusChipText, selected && styles.radiusChipTextSelected]}>{km} km</Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <TouchableOpacity
+                style={[styles.radiusChip, filterRadiusKm === null && styles.radiusChipSelected]}
+                onPress={() => setFilterRadiusKm(null)}
+              >
+                <Text style={[styles.radiusChipText, filterRadiusKm === null && styles.radiusChipTextSelected]}>Any</Text>
+              </TouchableOpacity>
+            </View>
+            {!userLocation && (
+              <Text style={styles.filterHint}>Turn on location access to filter by distance.</Text>
+            )}
+
+            <Text style={[styles.fieldLabel, styles.filterCategoryLabel]}>Category</Text>
+            <View style={styles.tagPickerRow}>
+              {EVENT_TAGS.map(tag => {
+                const selected = filterTags.includes(tag.id);
+                return (
+                  <TouchableOpacity
+                    key={tag.id}
+                    style={[
+                      styles.tagChip,
+                      { borderColor: tag.color, backgroundColor: selected ? tag.bg : '#fff' },
+                    ]}
+                    onPress={() => setFilterTags(prev =>
+                      selected ? prev.filter(id => id !== tag.id) : [...prev, tag.id]
+                    )}
+                  >
+                    <View style={[styles.tagChipDot, { backgroundColor: tag.color }]} />
+                    <Text style={[styles.tagChipText, { color: tag.color }]}>{tag.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.btnRow}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => { setFilterRadiusKm(null); setFilterTags([]); }}
+              >
+                <Text style={styles.cancelBtnText}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmBtn} onPress={() => setFilterModalVisible(false)}>
+                <Text style={styles.confirmBtnText}>Done</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* create pin modal */}
@@ -805,6 +921,44 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   addPinFabText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  // floating filter button, top-right so it doesn't compete with the "New Event" button
+  filterFab: {
+    position: 'absolute',
+    top: 60,
+    right: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  filterActiveDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#0066FF',
+  },
+
+  // radius chips in the filter modal
+  radiusChip: {
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16,
+    borderWidth: 1.5, borderColor: '#DDD', backgroundColor: '#fff',
+  },
+  radiusChipSelected: { borderColor: '#0066FF', backgroundColor: '#E7EEFC' },
+  radiusChipText: { fontSize: 13, fontWeight: '600', color: '#666' },
+  radiusChipTextSelected: { color: '#0066FF' },
+  filterHint: { fontSize: 12, color: '#999', marginTop: -6, marginBottom: 12 },
+  filterCategoryLabel: { marginTop: 4 },
 
   modalOverlay: {
     flex: 1,
