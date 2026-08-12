@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   StyleSheet, View, Text, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, SafeAreaView, Modal, TextInput,
+  ActivityIndicator, Alert, SafeAreaView, Modal, TextInput, Image,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
+import * as ImagePicker from 'expo-image-picker';
 import { supabase } from './supabase';
 import { BACKEND_URL } from './config';
 import { authHeaders } from './authHeaders';
@@ -91,6 +92,7 @@ export default function ProfileScreen({ userId }) {
   const navigation = useNavigation();
   const [profile, setProfile] = useState(null);
   const [eventsData, setEventsData] = useState({ hosted: [], attending: [] });
+  const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // check-in modal state: shared between the host ("view code") and
@@ -102,6 +104,13 @@ export default function ProfileScreen({ userId }) {
   const [hostCodeLoading, setHostCodeLoading] = useState(false);
   const [codeInput, setCodeInput] = useState('');
   const [checkInSubmitting, setCheckInSubmitting] = useState(false);
+
+  // new-post modal state
+  const [postModalVisible, setPostModalVisible] = useState(false);
+  const [postImageUri, setPostImageUri] = useState(null); // local uri, shown as a preview before upload
+  const [postCaption, setPostCaption] = useState('');
+  const [postEventId, setPostEventId] = useState(null);
+  const [posting, setPosting] = useState(false);
 
   // fetch profile every time this tab comes into focus
   // useFocusEffect ensures the profile refreshes after editing
@@ -116,15 +125,18 @@ export default function ProfileScreen({ userId }) {
     setLoading(true);
     try {
       const authHeadersValue = await authHeaders();
-      const [profileRes, eventsRes] = await Promise.all([
+      const [profileRes, eventsRes, postsRes] = await Promise.all([
         axios.get(`${BACKEND_URL}/api/profile/${userId}`, { headers: authHeadersValue }),
-        // events are extra info on top of the profile, so if this fails, fall back
-        // to empty lists instead of blocking the whole page on it
+        // events and posts are extra info on top of the profile, so if either
+        // fails, fall back to empty rather than blocking the whole page
         axios.get(`${BACKEND_URL}/api/profile/events`, { headers: authHeadersValue })
           .catch(() => ({ data: { hosted: [], attending: [] } })),
+        axios.get(`${BACKEND_URL}/api/posts/mine`, { headers: authHeadersValue })
+          .catch(() => ({ data: [] })),
       ]);
       setProfile(profileRes.data);
       setEventsData(eventsRes.data);
+      setPosts(postsRes.data);
     } catch (error) {
       console.error('Failed to fetch profile:', error);
       Alert.alert('Error', 'Could not load profile. Is the backend running?');
@@ -283,6 +295,99 @@ export default function ProfileScreen({ userId }) {
     }
   };
 
+  // opens the new-post modal with a clean slate
+  const openNewPostModal = () => {
+    setPostImageUri(null);
+    setPostCaption('');
+    setPostEventId(null);
+    setPostModalVisible(true);
+  };
+
+  // just picks a local image for preview, doesn't upload until the user
+  // actually submits the post — avoids uploading images someone backs out of
+  const pickPostImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permission needed', 'MeetU needs access to your photos to create a post.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      allowsEditing: true,
+      aspect: [1, 1],
+    });
+    if (!result.canceled) {
+      setPostImageUri(result.assets[0].uri);
+    }
+  };
+
+  // uploads the picked image to Supabase Storage, then saves the post via
+  // the backend with only the resulting public URL, same pattern the app
+  // already uses for avatar uploads
+  const handleSubmitPost = async () => {
+    if (!postImageUri) {
+      Alert.alert('Error', 'Please choose a photo first.');
+      return;
+    }
+    setPosting(true);
+    try {
+      const response = await fetch(postImageUri);
+      const blob = await response.blob();
+      const fileExt = (postImageUri.split('.').pop() || 'jpg').split('?')[0];
+      const fileName = `${userId}-${Date.now()}.${fileExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('post-images')
+        .upload(fileName, blob, { contentType: blob.type || 'image/jpeg' });
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage.from('post-images').getPublicUrl(fileName);
+
+      const postResponse = await axios.post(
+        `${BACKEND_URL}/api/posts`,
+        {
+          imageUrl: publicUrlData.publicUrl,
+          caption: postCaption.trim() || null,
+          eventId: postEventId,
+        },
+        { headers: await authHeaders() }
+      );
+      setPosts(prev => [postResponse.data, ...prev]);
+      setPostModalVisible(false);
+    } catch (error) {
+      console.error('Failed to create post:', error);
+      Alert.alert('Error', error.response?.data?.error || 'Could not create post.');
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleDeletePost = (postId) => {
+    Alert.alert(
+      'Delete post',
+      "Delete this post? This can't be undone.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await axios.delete(`${BACKEND_URL}/api/posts/${postId}`, { headers: await authHeaders() });
+              setPosts(prev => prev.filter(p => p.id !== postId));
+            } catch (error) {
+              Alert.alert('Error', 'Could not delete post.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  // events the user could tag a post with — anything they've hosted or attended
+  const taggableEvents = [...eventsData.hosted, ...eventsData.attending];
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -374,12 +479,38 @@ export default function ProfileScreen({ userId }) {
           )}
         />
 
-        {/* Posts feature doesn't exist yet, this is a placeholder so the layout is ready for it */}
+        {/* Posts: photos + captions shared from events the user hosted or attended */}
         <View style={[styles.card, styles.sectionSpacing]}>
-          <Text style={styles.sectionLabel}>Posts</Text>
-          <View style={styles.comingSoonBox}>
-            <Text style={styles.comingSoonText}>Posts are coming soon</Text>
+          <View style={styles.postsHeader}>
+            <Text style={[styles.sectionLabel, styles.postsHeaderLabel]}>Posts</Text>
+            <TouchableOpacity onPress={openNewPostModal}>
+              <Text style={styles.newPostLink}>+ New Post</Text>
+            </TouchableOpacity>
           </View>
+
+          {posts.length === 0 ? (
+            <View style={styles.comingSoonBox}>
+              <Text style={styles.comingSoonText}>Share a photo from an event you hosted or attended.</Text>
+            </View>
+          ) : (
+            <View style={styles.postsGrid}>
+              {posts.map(post => (
+                <TouchableOpacity
+                  key={post.id}
+                  style={styles.postTile}
+                  onLongPress={() => handleDeletePost(post.id)}
+                  activeOpacity={0.85}
+                >
+                  <Image source={{ uri: post.imageUrl }} style={styles.postImage} />
+                  {post.eventTitle ? (
+                    <View style={styles.postEventTag}>
+                      <Text style={styles.postEventTagText} numberOfLines={1}>{post.eventTitle}</Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Edit Profile button */}
@@ -487,6 +618,84 @@ export default function ProfileScreen({ userId }) {
           </View>
         </View>
       </Modal>
+
+      {/* new-post modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={postModalVisible}
+        onRequestClose={() => setPostModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>New Post</Text>
+
+            <TouchableOpacity style={styles.imagePickerBox} onPress={pickPostImage}>
+              {postImageUri ? (
+                <Image source={{ uri: postImageUri }} style={styles.imagePickerPreview} />
+              ) : (
+                <Text style={styles.imagePickerText}>Tap to choose a photo</Text>
+              )}
+            </TouchableOpacity>
+
+            <Text style={styles.fieldLabelSmall}>Caption <Text style={styles.optionalLabel}>(optional)</Text></Text>
+            <TextInput
+              style={styles.captionInput}
+              placeholder="Say something about this outing..."
+              value={postCaption}
+              onChangeText={(t) => setPostCaption(t.slice(0, 200))}
+              multiline
+              placeholderTextColor="#999"
+            />
+
+            {taggableEvents.length > 0 && (
+              <>
+                <Text style={styles.fieldLabelSmall}>Tag an event <Text style={styles.optionalLabel}>(optional)</Text></Text>
+                <View style={styles.eventTagPickerRow}>
+                  <TouchableOpacity
+                    style={[styles.eventTagChip, postEventId === null && styles.eventTagChipSelected]}
+                    onPress={() => setPostEventId(null)}
+                  >
+                    <Text style={[styles.eventTagChipText, postEventId === null && styles.eventTagChipTextSelected]}>
+                      None
+                    </Text>
+                  </TouchableOpacity>
+                  {taggableEvents.map(event => {
+                    const selected = postEventId === event.id;
+                    return (
+                      <TouchableOpacity
+                        key={event.id}
+                        style={[styles.eventTagChip, selected && styles.eventTagChipSelected]}
+                        onPress={() => setPostEventId(event.id)}
+                      >
+                        <Text
+                          style={[styles.eventTagChipText, selected && styles.eventTagChipTextSelected]}
+                          numberOfLines={1}
+                        >
+                          {event.title}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+
+            <View style={styles.btnRow}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setPostModalVisible(false)}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmBtn, posting && styles.confirmBtnDisabled]}
+                onPress={handleSubmitPost}
+                disabled={posting}
+              >
+                <Text style={styles.confirmBtnText}>{posting ? 'Posting...' : 'Post'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -542,12 +751,49 @@ const styles = StyleSheet.create({
   eventMeta: { fontSize: 12, color: '#999', marginTop: 2 },
   eventStatusLabel: { fontSize: 12, color: '#34C759', fontWeight: '600' },
 
-  // posts placeholder
+  // posts
+  postsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  postsHeaderLabel: { marginBottom: 0 },
+  newPostLink: { fontSize: 13, color: '#0066FF', fontWeight: '700' },
   comingSoonBox: {
     borderWidth: 1, borderColor: '#E5E5E5', borderStyle: 'dashed', borderRadius: 12,
-    paddingVertical: 24, alignItems: 'center',
+    paddingVertical: 24, alignItems: 'center', marginTop: 10,
   },
-  comingSoonText: { fontSize: 13, color: '#999' },
+  comingSoonText: { fontSize: 13, color: '#999', textAlign: 'center', paddingHorizontal: 16 },
+  postsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  postTile: {
+    width: '48%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden',
+    backgroundColor: '#F0F0F0', position: 'relative',
+  },
+  postImage: { width: '100%', height: '100%' },
+  postEventTag: {
+    position: 'absolute', bottom: 6, left: 6, right: 6,
+    backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3,
+  },
+  postEventTagText: { color: '#fff', fontSize: 10, fontWeight: '600' },
+
+  // new-post modal
+  imagePickerBox: {
+    width: '100%', aspectRatio: 1, borderRadius: 12, borderWidth: 1.5,
+    borderColor: '#DDD', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#F9F9F9', marginBottom: 16, overflow: 'hidden',
+  },
+  imagePickerPreview: { width: '100%', height: '100%' },
+  imagePickerText: { color: '#999', fontSize: 14 },
+  fieldLabelSmall: { fontSize: 13, fontWeight: '600', color: '#333', marginBottom: 8, marginTop: 4 },
+  optionalLabel: { fontWeight: '400', color: '#999' },
+  captionInput: {
+    borderWidth: 1, borderColor: '#DDD', borderRadius: 8, padding: 10, fontSize: 14,
+    backgroundColor: '#F9F9F9', minHeight: 60, textAlignVertical: 'top', marginBottom: 16,
+  },
+  eventTagPickerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  eventTagChip: {
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
+    borderWidth: 1, borderColor: '#DDD', backgroundColor: '#fff', maxWidth: 160,
+  },
+  eventTagChipSelected: { backgroundColor: '#0066FF', borderColor: '#0066FF' },
+  eventTagChipText: { fontSize: 12, color: '#333', fontWeight: '500' },
+  eventTagChipTextSelected: { color: '#fff', fontWeight: '700' },
 
   // info rows
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
@@ -572,7 +818,7 @@ const styles = StyleSheet.create({
   logoutButton: { alignItems: 'center', marginTop: 16, padding: 12 },
   logoutText: { color: '#FF3B30', fontSize: 14, fontWeight: '500' },
 
-  // check-in modal
+  // check-in / new-post modal (shared shell)
   modalOverlay: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0.5)',

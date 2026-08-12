@@ -97,3 +97,12 @@ model messages {
 
   @@index([conversation_id, created_at])
 }
+
+model Post {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  eventId   Int?
+  imageUrl  String
+  caption   String?
+  createdAt DateTime @default(now())
+}
