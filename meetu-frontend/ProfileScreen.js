@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   StyleSheet, View, Text, ScrollView, TouchableOpacity,
   ActivityIndicator, Alert, SafeAreaView, Modal, TextInput, Image,
+  Keyboard, TouchableWithoutFeedback,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
@@ -626,6 +627,7 @@ export default function ProfileScreen({ userId }) {
         visible={postModalVisible}
         onRequestClose={() => setPostModalVisible(false)}
       >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>New Post</Text>
@@ -695,6 +697,7 @@ export default function ProfileScreen({ userId }) {
             </View>
           </View>
         </View>
+        </TouchableWithoutFeedback>
       </Modal>
     </SafeAreaView>
   );
