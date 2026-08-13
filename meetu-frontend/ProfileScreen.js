@@ -776,9 +776,9 @@ const styles = StyleSheet.create({
   postImage: { width: '100%', height: '100%' },
   postEventTag: {
     position: 'absolute', bottom: 6, left: 6, right: 6,
-    backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3,
+    backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4,
   },
-  postEventTagText: { color: '#fff', fontSize: 10, fontWeight: '600' },
+  postEventTagText: { color: '#fff', fontSize: 11, fontWeight: '700' },
 
   // new-post modal
   imagePickerBox: {
