@@ -7,6 +7,7 @@ import {
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import axios from 'axios';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
 import { supabase } from './supabase';
 import { BACKEND_URL } from './config';
 import { authHeaders } from './authHeaders';
@@ -333,14 +334,18 @@ export default function ProfileScreen({ userId }) {
     }
     setPosting(true);
     try {
-      const response = await fetch(postImageUri);
-      const blob = await response.blob();
       const fileExt = (postImageUri.split('.').pop() || 'jpg').split('?')[0];
       const fileName = `${userId}-${Date.now()}.${fileExt}`;
+      const contentType = fileExt === 'png' ? 'image/png' : 'image/jpeg';
+
+      // fetch(uri).blob() on a local photo gives react native a blob with the
+      // right content type but zero real bytes, so read the file's actual
+      // bytes through expo's own File class and hand supabase that instead
+      const arrayBuffer = await new File(postImageUri).arrayBuffer();
 
       const { error: uploadError } = await supabase.storage
         .from('post-images')
-        .upload(fileName, blob, { contentType: blob.type || 'image/jpeg' });
+        .upload(fileName, arrayBuffer, { contentType });
       if (uploadError) throw uploadError;
 
       const { data: publicUrlData } = supabase.storage.from('post-images').getPublicUrl(fileName);
