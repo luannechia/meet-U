@@ -39,6 +39,7 @@ app.use('/api/pins', requireAuth);
 app.use('/api/rewards', requireAuth);
 app.use('/api/profile', requireAuth);
 app.use('/api/match', requireAuth);
+app.use('/api/posts', requireAuth);
 
 // how long a pin stays alive after its scheduled eventTime before it's treated
 // as expired and hidden from GET /api/pins (rows are kept, not deleted, since a
@@ -400,6 +401,93 @@ app.post('/api/rewards/claim', async (req, res) => {
   } catch (error) {
     console.error("Failed to claim reward:", error);
     res.status(500).json({ error: "Failed to claim reward" });
+  }
+});
+
+// POST: create a new post — a photo (already uploaded to Supabase Storage by
+// the client) plus an optional caption and an optional link to an event the
+// caller hosted or attended. the image bytes never pass through this
+// backend, only the resulting public URL does, same pattern as avatar upload
+app.post('/api/posts', async (req, res) => {
+  const userId = req.user.id;
+  const { imageUrl, caption, eventId } = req.body;
+
+  if (!imageUrl) return res.status(400).json({ error: "Missing imageUrl" });
+
+  let resolvedEventId = null;
+  if (eventId != null) {
+    const parsedEventId = parseInt(eventId);
+    try {
+      const event = await prisma.event.findUnique({ where: { id: parsedEventId } });
+      if (!event) return res.status(404).json({ error: "Linked event not found" });
+      const isParticipant = event.userId === userId || event.attendees.includes(userId);
+      if (!isParticipant) return res.status(403).json({ error: "You can only tag events you hosted or attended" });
+      resolvedEventId = parsedEventId;
+    } catch (error) {
+      console.error("Failed to validate linked event:", error);
+      return res.status(500).json({ error: "Failed to validate linked event" });
+    }
+  }
+
+  try {
+    const post = await prisma.post.create({
+      data: {
+        userId,
+        eventId: resolvedEventId,
+        imageUrl,
+        caption: caption?.trim() || null,
+      },
+    });
+    res.status(201).json(post);
+  } catch (error) {
+    console.error("Failed to create post:", error);
+    res.status(500).json({ error: "Failed to create post" });
+  }
+});
+
+// GET: the caller's own posts, most recent first, with the linked event's
+// title attached (if any) so the profile grid can show a small tag without
+// a separate round trip per post
+app.get('/api/posts/mine', async (req, res) => {
+  const userId = req.user.id;
+  try {
+    const posts = await prisma.post.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const eventIds = [...new Set(posts.map(p => p.eventId).filter(Boolean))];
+    let titleById = {};
+    if (eventIds.length > 0) {
+      const events = await prisma.event.findMany({
+        where: { id: { in: eventIds } },
+        select: { id: true, title: true },
+      });
+      titleById = Object.fromEntries(events.map(e => [e.id, e.title]));
+    }
+
+    res.json(posts.map(p => ({ ...p, eventTitle: p.eventId ? titleById[p.eventId] || null : null })));
+  } catch (error) {
+    console.error("Failed to fetch posts:", error);
+    res.status(500).json({ error: "Failed to fetch posts" });
+  }
+});
+
+// DELETE: remove a post, only if it belongs to the requesting user
+app.delete('/api/posts/:id', async (req, res) => {
+  const postId = parseInt(req.params.id);
+  const userId = req.user.id;
+
+  try {
+    const post = await prisma.post.findUnique({ where: { id: postId } });
+    if (!post) return res.status(404).json({ error: "Post not found" });
+    if (post.userId !== userId) return res.status(403).json({ error: "You can only delete your own posts" });
+
+    await prisma.post.delete({ where: { id: postId } });
+    res.json({ message: "Post deleted successfully" });
+  } catch (error) {
+    console.error("Failed to delete post:", error);
+    res.status(500).json({ error: "Failed to delete post" });
   }
 });
 
